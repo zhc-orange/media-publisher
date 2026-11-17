@@ -248,6 +248,12 @@ class ChromeChannel {
       '--start-maximized',
     ];
     if (this.networkMode === 'direct') args.push('--no-proxy-server');
+    // 兼容模式：提权环境下 Chromium 沙箱初始化容易失败，导致窗口起不来或调试端口不通
+    if (process.env.MP_NO_SANDBOX === '1' || process.argv.includes('--mp-no-sandbox')) {
+      args.push('--no-sandbox');
+      args.push('--disable-gpu-sandbox');
+      this.log('兼容模式：Chrome 以 --no-sandbox 启动');
+    }
     args.push('about:blank');
 
     this.log(`启动 Chrome：${browser}`);

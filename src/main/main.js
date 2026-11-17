@@ -110,6 +110,21 @@ async function captureUiAndQuit() {
           if (closeBtn) closeBtn.click();
           await sleep(150);
           out.historyClosed = !q('#history-dialog[open]');
+
+          // 英文文案区：默认应折叠；展开后三个字段标签都要在
+          const en = q('#field-en');
+          out.enVisible = !!en && !en.classList.contains('hidden');
+          out.enCollapsedByDefault = !!en && !en.open;
+          if (en) {
+            en.open = true;
+            await sleep(200);
+            const txt = (en.innerText || '').replace(/\\s+/g, ' ');
+            out.enHasTitleLabel = txt.indexOf('英文标题') >= 0;
+            out.enHasDescLabel = txt.indexOf('英文正文') >= 0;
+            out.enHasTagsLabel = txt.indexOf('英文标签') >= 0;
+            out.enInputsPresent = ['#input-title-en', '#input-desc-en', '#input-tags-en'].every((s) => !!q(s));
+            en.open = false;
+          }
           return out;
         })()`,
         true

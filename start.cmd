@@ -11,6 +11,7 @@ cd /d "%~dp0"
 
 set "ELECTRON_RUN_AS_NODE="
 set "MP_DATA_DIR=%~dp0data"
+set "MP_NO_SANDBOX=1"
 
 if not exist "%~dp0data" mkdir "%~dp0data"
 

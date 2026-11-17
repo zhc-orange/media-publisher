@@ -100,39 +100,51 @@
               <div class="field-hint" data-i18n="form.tagsHint">小红书 / 抖音会写成 #话题；B站 / YouTube 填进标签框。</div>
             </div>
 
-            <div id="field-en" class="field hidden">
-              <div class="label-row">
-                <label class="label" data-i18n="form.enTitle">英文文案</label>
-                <span class="field-meta" data-i18n="form.enHint">仅 YouTube / TikTok 优先使用；留空自动回落中文</span>
+            <details id="field-en" class="field en-block hidden">
+              <summary class="en-summary">
+                <span class="label" data-i18n="form.enSection">英文文案</span>
+                <span class="field-meta" data-i18n="form.enOptional">可选 · 仅 YouTube / TikTok 优先使用</span>
+              </summary>
+              <div class="en-body">
+                <div class="label-row">
+                  <label class="label" for="input-title-en" data-i18n="form.enTitleLabel">英文标题</label>
+                </div>
+                <input
+                  id="input-title-en"
+                  class="input"
+                  type="text"
+                  maxlength="200"
+                  data-i18n-placeholder="form.enTitlePlaceholder"
+                  placeholder="English title"
+                />
+
+                <div class="label-row" style="margin-top: 10px">
+                  <label class="label" for="input-desc-en" data-i18n="form.enDescLabel">英文正文</label>
+                </div>
+                <textarea
+                  id="input-desc-en"
+                  class="input textarea"
+                  rows="4"
+                  data-i18n-placeholder="form.enDescPlaceholder"
+                  placeholder="English description"
+                ></textarea>
+
+                <div class="label-row" style="margin-top: 10px">
+                  <label class="label" for="input-tags-en" data-i18n="form.enTagsLabel">英文标签</label>
+                  <span class="field-meta" data-i18n="form.enTagsHint">逗号分隔</span>
+                </div>
+                <input
+                  id="input-tags-en"
+                  class="input"
+                  type="text"
+                  data-i18n-placeholder="form.enTagsPlaceholder"
+                  placeholder="climbing, bouldering"
+                />
+                <div class="field-hint" data-i18n="form.enFallbackHint">
+                  某个字段留空时，该字段单独回落中文；不会整条空着发出去。
+                </div>
               </div>
-              <input
-                id="input-title-en"
-                class="input"
-                type="text"
-                maxlength="200"
-                data-i18n-placeholder="form.enTitlePlaceholder"
-                placeholder="English title"
-              />
-              <textarea
-                id="input-desc-en"
-                class="input textarea"
-                rows="4"
-                style="margin-top: 8px"
-                data-i18n-placeholder="form.enDescPlaceholder"
-                placeholder="English description"
-              ></textarea>
-              <input
-                id="input-tags-en"
-                class="input"
-                type="text"
-                style="margin-top: 8px"
-                data-i18n-placeholder="form.enTagsPlaceholder"
-                placeholder="climbing, bouldering"
-              />
-              <div class="field-hint" data-i18n="form.enFallbackHint">
-                某个字段留空时，该字段会单独回落中文；不会整条空着发出去。
-              </div>
-            </div>
+            </details>
 
             <!-- 封面自动设置暂未支持（各平台封面 UI 差异太大），先隐藏入口 -->
             <div class="field" style="display: none" data-cover-disabled="1">
