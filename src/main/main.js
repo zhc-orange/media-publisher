@@ -225,7 +225,26 @@ app.on('second-instance', () => {
 app.whenReady().then(() => {
   Menu.setApplicationMenu(null);
   registerMediaProtocol();
-  dirs = getDirs();
+
+  // 数据目录建不出来时要给人看得懂的提示，而不是静默崩溃
+  try {
+    dirs = getDirs();
+  } catch (err) {
+    dialog.showErrorBox(
+      '无法启动：数据目录不可写',
+      `${err.message}\n\n` +
+        '常见原因：\n' +
+        '· 目标目录被安全软件 / 组策略锁定\n' +
+        '· 以受限权限运行（例如“以其他用户身份运行”）\n' +
+        '· 磁盘只读或空间不足\n\n' +
+        '可以设置环境变量 MP_DATA_DIR 指定一个可写目录后重试。'
+    );
+    app.exit(1);
+    return;
+  }
+  if (dirs.fallback) {
+    console.warn('[startup] 首选数据目录不可写，已回退到临时目录：', dirs.base, dirs.fallbackReason);
+  }
   settings = loadSettings(dirs);
 
   // 运行时再设置一次代理模式，确保所有 session（含平台分区）行为一致
