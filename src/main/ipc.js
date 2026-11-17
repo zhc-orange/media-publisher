@@ -79,8 +79,7 @@ function registerIpc(ctx) {
     return { path: filePath, name: path.basename(filePath), sizeMB: Number((stat.size / 1048576).toFixed(1)) };
   });
 
-  handle('cover:pick', async () => {
-    const settings = getSettings();
+  handle('cover:pick', async () => {    const settings = getSettings();
     const res = await dialog.showOpenDialog(getWindow(), {
       title: '选择封面图（可选）',
       defaultPath: settings.lastCoverDir || undefined,
@@ -92,6 +91,42 @@ function registerIpc(ctx) {
     setSettings(saveSettings(dirs, { ...settings, lastCoverDir: path.dirname(filePath) }));
     mediaStore.set('cover', filePath);
     return { path: filePath, name: path.basename(filePath) };
+  });
+
+  // 图文模式：多选图片
+  handle('images:pick', async () => {
+    const settings = getSettings();
+    const res = await dialog.showOpenDialog(getWindow(), {
+      title: '选择图片（可多选，顺序即发布顺序）',
+      defaultPath: settings.lastCoverDir || undefined,
+      properties: ['openFile', 'multiSelections'],
+      filters: [{ name: '图片', extensions: ['jpg', 'jpeg', 'png', 'webp', 'bmp'] }],
+    });
+    if (res.canceled || !res.filePaths.length) return null;
+    setSettings(saveSettings(dirs, { ...settings, lastCoverDir: path.dirname(res.filePaths[0]) }));
+    return res.filePaths.map((p) => {
+      let sizeMB = 0;
+      try {
+        sizeMB = Number((fs.statSync(p).size / 1048576).toFixed(1));
+      } catch (err) {
+        sizeMB = 0;
+      }
+      return { path: p, name: path.basename(p), sizeMB };
+    });
+  });
+
+  handle('images:stat', (payload) => {
+    const filePath = payload && payload.path;
+    if (!filePath) throw new Error('缺少文件路径');
+    const resolved = path.resolve(String(filePath));
+    const stat = fs.statSync(resolved);
+    if (!stat.isFile()) throw new Error('不是文件');
+    return {
+      path: resolved,
+      name: path.basename(resolved),
+      ext: path.extname(resolved).toLowerCase(),
+      sizeMB: Number((stat.size / 1048576).toFixed(1)),
+    };
   });
 
   handle('file:stat', (payload) => {

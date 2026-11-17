@@ -46,6 +46,8 @@ const state = {
   taskId: '',
   currentTask: null,
   running: false,
+  mode: 'video',
+  images: [],
   video: null,
   cover: null,
   tags: [],
@@ -121,6 +123,7 @@ function applyLanguage(setting) {
   renderTabs();
   renderPlatforms();
   syncEnglishVisibility();
+  syncModeUI();
   renderVideoInfo();
   renderCoverInfo();
   updateCounters();
@@ -162,6 +165,8 @@ function saveDraft() {
         title: $('#input-title').value,
         description: $('#input-desc').value,
         tags: state.tags,
+        mode: state.mode,
+        images: state.images.map((i) => ({ path: i.path, name: i.name, sizeMB: i.sizeMB })),
         titleEn: $('#input-title-en').value,
         descriptionEn: $('#input-desc-en').value,
         tagsEn: $('#input-tags-en').value,
@@ -192,6 +197,8 @@ function restoreDraft() {
   $('#input-desc-en').value = draft.descriptionEn || '';
   $('#input-tags-en').value = draft.tagsEn || '';
   state.tags = Array.isArray(draft.tags) ? draft.tags : [];
+  state.mode = draft.mode === 'image' ? 'image' : 'video';
+  state.images = Array.isArray(draft.images) ? draft.images : [];
   state.video = draft.video || null;
   state.cover = draft.cover || null;
   const ids = state.platforms.map((p) => p.id);
@@ -417,6 +424,58 @@ function syncEnglishVisibility() {
   field.classList.toggle('hidden', !needsEn);
 }
 
+/* ---------------- 视频 / 图文 模式切换 ---------------- */
+
+function renderImages() {
+  const wrap = $('#image-list');
+  if (!wrap) return;
+  wrap.innerHTML = '';
+  state.images.forEach((img, index) => {
+    const item = document.createElement('div');
+    item.className = 'image-item';
+    const name = document.createElement('span');
+    name.className = 'image-name';
+    name.textContent = `${index + 1}. ${img.name}`;
+    name.title = img.path;
+    const del = document.createElement('button');
+    del.className = 'link-btn';
+    del.textContent = T('form.remove');
+    del.addEventListener('click', () => {
+      state.images.splice(index, 1);
+      renderImages();
+      saveDraft();
+    });
+    item.appendChild(name);
+    item.appendChild(del);
+    wrap.appendChild(item);
+  });
+
+  const info = $('#image-info');
+  if (info) {
+    info.textContent = state.images.length
+      ? T('form.imagesSelected', { n: state.images.length })
+      : T('form.noImages');
+    info.classList.toggle('muted', !state.images.length);
+  }
+  const clearBtn = $('#btn-clear-images');
+  if (clearBtn) clearBtn.classList.toggle('hidden', !state.images.length);
+}
+
+function syncModeUI() {
+  const isImage = state.mode === 'image';
+  const seg = $('#mode-seg');
+  if (seg) {
+    for (const btn of seg.querySelectorAll('.seg')) {
+      btn.dataset.active = btn.dataset.mode === state.mode ? 'true' : 'false';
+    }
+  }
+  const videoField = $('#video-field');
+  const imageField = $('#image-field');
+  if (videoField) videoField.classList.toggle('hidden', isImage);
+  if (imageField) imageField.classList.toggle('hidden', !isImage);
+  if (isImage) renderImages();
+}
+
 function updateCounters() {
   const title = $('#input-title').value;
   const desc = $('#input-desc').value;
@@ -510,6 +569,7 @@ function renderPlatforms() {
       updateCounters();
       renderProgress();
       syncEnglishVisibility();
+  syncModeUI();
       saveDraft();
     });
 
@@ -855,7 +915,12 @@ function handleTaskEvent(ev) {
 
 async function startTask() {
   if (state.running) return;
-  if (!state.video) return toast(T('toast.startNoVideo'), 'error');
+  const isImage = state.mode === 'image';
+  if (isImage) {
+    if (!state.images.length) return toast(T('toast.startNoImages'), 'error');
+  } else if (!state.video) {
+    return toast(T('toast.startNoVideo'), 'error');
+  }
   const title = $('#input-title').value.trim();
   if (!title) return toast(T('toast.startNoTitle'), 'error');
   const platforms = Array.from(state.checked);
@@ -869,7 +934,9 @@ async function startTask() {
 
   const tagsEnText = $('#input-tags-en').value.trim();
   const task = {
-    videoPath: state.video.path,
+    mode: state.mode,
+    images: isImage ? state.images.map((img) => img.path) : [],
+    videoPath: isImage ? '' : state.video.path,
     coverPath: state.cover ? state.cover.path : '',
     title,
     description: $('#input-desc').value.trim(),
@@ -957,6 +1024,37 @@ function bindEvents() {
     $('#video-limits').textContent = '';
     await api.setMedia('video', '').catch(() => null);
     renderVideoInfo();
+    saveDraft();
+  });
+
+  // 视频 / 图文 切换
+  const modeSeg = $('#mode-seg');
+  if (modeSeg) {
+    modeSeg.addEventListener('click', (event) => {
+      const btn = event.target.closest('.seg');
+      if (!btn || !btn.dataset.mode) return;
+      state.mode = btn.dataset.mode;
+      syncModeUI();
+      saveDraft();
+    });
+  }
+
+  $('#btn-pick-images').addEventListener('click', async () => {
+    try {
+      const picked = await api.pickImages();
+      if (!picked || !picked.length) return;
+      state.images = picked;
+      renderImages();
+      saveDraft();
+      toast(T('toast.imagesSelected', { n: picked.length }));
+    } catch (err) {
+      toast(err.message, 'error');
+    }
+  });
+
+  $('#btn-clear-images').addEventListener('click', () => {
+    state.images = [];
+    renderImages();
     saveDraft();
   });
 
@@ -1074,6 +1172,7 @@ function bindEvents() {
     renderProgress();
     updateCounters();
     syncEnglishVisibility();
+  syncModeUI();
     saveDraft();
   });
 
@@ -1083,6 +1182,7 @@ function bindEvents() {
     renderProgress();
     updateCounters();
     syncEnglishVisibility();
+  syncModeUI();
     saveDraft();
   });
 
@@ -1278,6 +1378,7 @@ async function init() {
     renderTags();
     renderPlatforms();
     syncEnglishVisibility();
+  syncModeUI();
     updateCounters();
     renderProgress();
     updateRunState();

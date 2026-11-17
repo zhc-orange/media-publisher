@@ -30,6 +30,8 @@ contextBridge.exposeInMainWorld('api', {
   appInfo: () => invoke('app:info'),
   pickVideo: () => invoke('video:pick'),
   pickCover: () => invoke('cover:pick'),
+  pickImages: () => invoke('images:pick'),
+  imageStat: (filePath) => invoke('images:stat', { path: filePath }),
   fileStat: (filePath) => invoke('file:stat', { path: filePath }),
   setMedia: (kind, filePath) => invoke('media:set', { kind, path: filePath }),
   pathForFile: (file) => {

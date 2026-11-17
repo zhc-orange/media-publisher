@@ -125,6 +125,20 @@ async function captureUiAndQuit() {
             out.enInputsPresent = ['#input-title-en', '#input-desc-en', '#input-tags-en'].every((s) => !!q(s));
             en.open = false;
           }
+
+          // 视频 / 图文 模式切换
+          const imgSeg = q('#mode-seg .seg[data-mode="image"]');
+          if (imgSeg) {
+            imgSeg.click();
+            await sleep(200);
+            out.modeImageActive = q('#mode-seg .seg[data-mode="image"]').dataset.active === 'true';
+            out.imageFieldVisible = !q('#image-field').classList.contains('hidden');
+            out.videoFieldHidden = q('#video-field').classList.contains('hidden');
+            out.imagePickBtn = !!q('#btn-pick-images');
+            q('#mode-seg .seg[data-mode="video"]').click();
+            await sleep(150);
+            out.modeBackToVideo = q('#video-field').classList.contains('hidden') === false;
+          }
           return out;
         })()`,
         true
