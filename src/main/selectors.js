@@ -164,10 +164,16 @@ function pageMarkFileInput(selectors, acceptHint) {
   for (let i = 0; i < inputs.length; i++) {
     const el = inputs[i];
     const accept = norm(el.getAttribute('accept'));
+    const hint = norm(acceptHint);
+    const wantsImage = hint === 'image';
     let score = 0;
-    if (acceptHint && accept.indexOf(norm(acceptHint)) >= 0) score += 100;
-    if (accept.indexOf('video') >= 0) score += 30;
-    if (accept.indexOf('image') >= 0) score -= 10;
+    if (hint && accept.indexOf(hint) >= 0) score += 100;
+    // 同一个页面上往往同时有视频框和图片框，必须按用途区分，
+    // 否则图文模式会错误地命中视频输入框。
+    if (accept.indexOf('video') >= 0) score += wantsImage ? -80 : 30;
+    if (accept.indexOf('image') >= 0) score += wantsImage ? 60 : -10;
+    if (wantsImage && /\.png|\.jpe?g|\.webp/.test(accept)) score += 40;
+    if (!wantsImage && /\.mp4|\.mov|\.mkv/.test(accept)) score += 20;
     const r = el.getBoundingClientRect();
     if (r.width > 2 && r.height > 2) score += 5;
     const styles = window.getComputedStyle(el);
@@ -738,6 +744,53 @@ function pageRemoveChip(chipText) {
 }
 
 /* ------------------------------------------------------------------ */
+/* 页面内：按「精确文本」找最小可点元素（tab / 按钮）                    */
+/* 比 text= 更严格：要求 innerText 完全相等，且滚动后在视口内，          */
+/* 避免点到屏幕外或层级错误的元素。                                     */
+/* ------------------------------------------------------------------ */
+function pagePickByText(exactText) {
+  const norm = (s) => String(s == null ? '' : s).replace(/\s+/g, ' ').trim();
+  const target = norm(exactText);
+  if (!target) return { ok: false };
+  const vis = (el) => {
+    if (!el || !el.isConnected) return false;
+    const r = el.getBoundingClientRect();
+    if (r.width < 2 || r.height < 2) return false;
+    const cs = window.getComputedStyle(el);
+    return cs.visibility !== 'hidden' && cs.display !== 'none' && Number(cs.opacity) !== 0;
+  };
+  const scope = window.__dshAll(document, 'button,a,[role="button"],[role="tab"],li,div,span,p', []);
+  let best = null;
+  for (let i = 0; i < scope.length; i += 1) {
+    const el = scope[i];
+    if (!vis(el)) continue;
+    if (norm(el.innerText || el.textContent) !== target) continue;
+    try {
+      el.scrollIntoView({ block: 'center', inline: 'center' });
+    } catch (e) {
+      /* ignore */
+    }
+    const r = el.getBoundingClientRect();
+    const cx = r.left + r.width / 2;
+    const cy = r.top + r.height / 2;
+    if (cx < 1 || cy < 1 || cx > window.innerWidth - 1 || cy > window.innerHeight - 1) continue;
+    const score = r.width * r.height;
+    if (!best || score < best.score) {
+      best = {
+        ok: true,
+        x: cx,
+        y: cy,
+        w: r.width,
+        h: r.height,
+        tag: el.tagName.toLowerCase(),
+        score: score,
+      };
+    }
+  }
+  return best || { ok: false };
+}
+
+/* ------------------------------------------------------------------ */
 /* 主进程：登录态判定（IPC 与引擎共用同一套规则）                        */
 /* ------------------------------------------------------------------ */
 function judgeLogin(state, cfg) {
@@ -775,6 +828,7 @@ module.exports = {
   clickByTextScript: (texts) => toScript(pageClickByText, texts || []),
   tagChipsScript: (inputSelectors) => toScript(pageTagChips, inputSelectors || []),
   removeChipScript: (chipText) => toScript(pageRemoveChip, String(chipText || '')),
+  pickByTextScript: (text) => toScript(pagePickByText, String(text || '')),
   visibleTextScript: (texts) => toScript(pageVisibleTextExists, texts || []),
   pageFind,
 };

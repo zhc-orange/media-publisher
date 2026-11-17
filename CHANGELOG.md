@@ -1,5 +1,18 @@
 # Changelog
 
+## [Unreleased] — 2026-11-18
+
+### 新增：图文发布模式（引擎部分）
+- 新增 `mode: 'image'`：切图文入口 → 注入多图 → 等到编辑器 → 填标题/正文/话题，仍然不发布。
+- 实测通过：**小红书**（点「上传图文」，多图直连注入）、**抖音**（点「发布图文」）、
+  **快手**（图片框 display:none，走「上传图片」按钮 + 原生选择框注入）。
+- 配置新增 `image` 段（entry / openButtons / input / uploadButton / maxImages / maxFileMB）；
+  没配该段的平台会被明确拒绝："暂不支持图文发布"。
+- 修掉两个通用问题：
+  - 文件框打分不区分用途 → 图文模式会误命中视频输入框（现按 acceptHint 区分）；
+  - `clickSequence` 点 tab 不可靠 → 新增 `pickByText` 精确文本点击（要求文本相等且在视口内）。
+- 新增 `scripts/probe-web.js`（页面结构探测）与 `scripts/verify-engine.js`（不启动 GUI 直接验证引擎）。
+
 ## [Unreleased] — 2026-11-17
 
 ### 修复

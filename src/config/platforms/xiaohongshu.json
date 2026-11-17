@@ -53,6 +53,19 @@
                  "mode":  "inline-hash",
                  "prefix":  "#"
              },
+    "image":  {
+                  "entry":  "https://creator.xiaohongshu.com/publish/publish?source=official",
+                  "openButtons":  [
+                                      "text=上传图文"
+                                  ],
+                  "input":  [
+                                "input[type=\"file\"][accept*=\".png\"]",
+                                "input[type=\"file\"][accept*=\"image\"]",
+                                "input[type=\"file\"]"
+                            ],
+                  "maxImages":  18,
+                  "maxFileMB":  32
+              },
     "cover":  {
                   "optional":  true,
                   "input":  [

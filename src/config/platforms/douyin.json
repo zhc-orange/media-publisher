@@ -57,6 +57,18 @@
                                       "textarea[placeholder*=\"简介\"]"
                                   ]
                 },
+    "image":  {
+                  "entry":  "https://creator.douyin.com/creator-micro/content/upload",
+                  "openButtons":  [
+                                      "text=发布图文"
+                                  ],
+                  "input":  [
+                                "input[type=\"file\"][accept*=\"image/png\"]",
+                                "input[type=\"file\"][accept*=\"image\"]"
+                            ],
+                  "maxImages":  35,
+                  "maxFileMB":  50
+              },
     "tags":  {
                  "mode":  "inline-hash",
                  "prefix":  "#"

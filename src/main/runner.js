@@ -235,12 +235,31 @@ class Runner extends EventEmitter {
 
   async runOne(task, platform, taskId, logger, settings) {
     // 开跑前先校验视频文件，避免登录/跳转几分钟后才发现文件被移动或超限
-    const videoCheck = checkVideo(task.videoPath, platform);
-    if (!videoCheck.ok) {
-      const message = videoCheck.errors.join('；');
-      this.emitStatus(platform.id, 'failed', message);
-      logger.error(platform.id, `视频预检未通过：${message}`);
-      return { status: 'failed', step: 'preflight', message };
+    const mode = task.mode === 'image' ? 'image' : 'video';
+
+    if (mode === 'image') {
+      const fail = (msg) => {
+        this.emitStatus(platform.id, 'failed', msg);
+        logger.error(platform.id, `图文预检未通过：${msg}`);
+        return { status: 'failed', step: 'preflight', message: msg };
+      };
+      if (!platform.image) return fail(`${platform.name} 暂不支持图文发布`);
+      const images = Array.isArray(task.images) ? task.images : [];
+      if (!images.length) return fail('请先选择图片');
+      if (images.length > platform.image.maxImages) {
+        return fail(`${platform.name} 最多 ${platform.image.maxImages} 张图片，当前 ${images.length} 张`);
+      }
+      for (const p of images) {
+        if (!fs.existsSync(p)) return fail(`图片不存在：${p}`);
+      }
+    } else {
+      const videoCheck = checkVideo(task.videoPath, platform);
+      if (!videoCheck.ok) {
+        const message = videoCheck.errors.join('；');
+        this.emitStatus(platform.id, 'failed', message);
+        logger.error(platform.id, `视频预检未通过：${message}`);
+        return { status: 'failed', step: 'preflight', message };
+      }
     }
 
     const copy = resolveCopy(task, platform);
@@ -269,6 +288,7 @@ class Runner extends EventEmitter {
         platform,
         task,
         prepared,
+        mode,
         onLog: (pid, message) => {
           logger.info(pid, message);
           this.emit('event', { type: 'log', taskId, platformId: pid, message });

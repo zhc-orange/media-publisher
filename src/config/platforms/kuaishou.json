@@ -51,6 +51,19 @@
                  "mode":  "inline-hash",
                  "prefix":  "#"
              },
+    "image":  {
+                  "entry":  "https://cp.kuaishou.com/article/publish/video",
+                  "openButtons":  [
+                                      "text=上传图文"
+                                  ],
+                  "uploadButton":  "上传图片",
+                  "input":  [
+                                "input[type=\"file\"][accept*=\"image/png\"]",
+                                "input[type=\"file\"][accept*=\"image\"]"
+                            ],
+                  "maxImages":  31,
+                  "maxFileMB":  15
+              },
     "cover":  {
                   "optional":  true,
                   "input":  [

@@ -98,6 +98,17 @@ function validatePlatform(raw, file) {
       input: asArray(raw.cover && raw.cover.input),
       openButton: asArray(raw.cover && raw.cover.openButton),
     },
+    // 图文模式（没有配置 = 该平台不支持图文）
+    image: raw.image
+      ? {
+          entry: String(raw.image.entry || entry),
+          openButtons: asArray(raw.image.openButtons),
+          input: asArray(raw.image.input),
+          uploadButton: String(raw.image.uploadButton || ''),
+          maxImages: Number((raw.image && raw.image.maxImages) || 9),
+          maxFileMB: Number((raw.image && raw.image.maxFileMB) || 32),
+        }
+      : null,
     upload: {
       doneSelectors: asArray(raw.upload && raw.upload.doneSelectors),
       pendingTexts: asArray(raw.upload && raw.upload.pendingTexts).length

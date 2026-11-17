@@ -100,8 +100,25 @@ class Cdp {
         this.pending.delete(m.id);
         if (m.error) p.reject(new Error(m.error.message));
         else p.resolve(m.result);
+        return;
+      }
+      // 把 CDP 事件转发给监听者（应用的文件选择框拦截依赖这个）
+      if (m.method && this.listeners) {
+        for (const cb of this.listeners) {
+          try {
+            cb(null, m.method, m.params || {});
+          } catch (e) {
+            /* ignore */
+          }
+        }
       }
     });
+  }
+
+  /** 注册 CDP 事件监听，签名对齐 Electron 的 debugger.on(event, cb) */
+  onMessage(cb) {
+    if (!this.listeners) this.listeners = [];
+    this.listeners.push(cb);
   }
 
   send(method, params = {}) {
@@ -170,6 +187,7 @@ class FakeView {
         isAttached: () => true,
         attach: () => {},
         detach: () => {},
+        on: (event, cb) => cdp.onMessage(cb),
         sendCommand: (method, params) => cdp.send(method, params || {}),
       },
     };
@@ -207,7 +225,7 @@ async function openPage(port, url) {
 
 async function main() {
   const platform = getPlatform(args.platform);
-  const url = args.image ? platform.imageEntry || platform.entry : platform.entry;
+  const url = args.image && platform.image ? platform.image.entry || platform.entry : platform.entry;
   log(`平台 ${platform.name} · 入口 ${url}`);
 
   let v;
@@ -236,6 +254,7 @@ async function main() {
       view: v.view,
       platform,
       task,
+      mode: args.image ? 'image' : 'video',
       onLog: (pid, message) => log(`  ${message}`),
       onStatus: (pid, status, message) => log(`  [${status}] ${message}`),
       isCancelled: () => false,
@@ -268,6 +287,22 @@ async function main() {
     }
   } catch (err) {
     console.log(JSON.stringify({ ok: false, platform: platform.id, error: err.message }, null, 2));
+    try {
+      const diag = await v.view.webContents.executeJavaScript(
+        `(function(){
+          var files = [];
+          document.querySelectorAll('input[type=file]').forEach(function(el){
+            var r = el.getBoundingClientRect();
+            files.push({ accept: (el.getAttribute('accept')||'').slice(0,60), multiple: !!el.multiple, w: Math.round(r.width), h: Math.round(r.height) });
+          });
+          var body = document.body ? document.body.innerText : '';
+          return { url: location.href, fileInputs: files, head: body.replace(/\\s+/g,' ').slice(0, 200) };
+        })()`
+      );
+      console.log(`DIAG=${JSON.stringify(diag, null, 2)}`);
+    } catch (e) {
+      /* ignore */
+    }
     // 失败时把标签行的 HTML 打出来，便于校准
     try {
       const html = await v.view.webContents.executeJavaScript(

@@ -266,8 +266,97 @@ async function waitUploadAccepted(ctx, timeoutMs, before) {
   return { ok: false, state: last };
 }
 
-async function uploadVideo(ctx) {
-  const cfg = ctx.platform.video;
+/**
+ * 按精确文本点击（tab / 按钮）。比 text= 稳：要求文本完全相等、且在视口内。
+ * 返回是否点到了。
+ */
+async function clickExactText(ctx, text, label) {
+  const hit = await evalScript(ctx, selectors.pickByTextScript(text)).catch(() => null);
+  if (!hit || !hit.ok) return false;
+  await ctx.cdp.clickAt(hit.x, hit.y);
+  ctx.log(`  已点击「${label || text}」（${hit.tag}）`);
+  await sleep(800);
+  return true;
+}
+
+/**
+ * 图文模式：点开图文入口 → 注入图片 → 等编辑表单出现。
+ * 与视频模式的差别只在上传这一段，后面的标题/正文/话题完全复用。
+ */
+async function uploadImages(ctx) {
+  const cfg = ctx.platform.image || {};
+  const images = (ctx.task && ctx.task.images) || [];
+  if (!images.length) throw new StepError('image', '没有选择图片');
+
+  if (cfg.openButtons && cfg.openButtons.length) {
+    for (const btn of cfg.openButtons) {
+      const label = btn.startsWith('text=') ? btn.slice(5) : btn;
+      const clicked = await clickExactText(ctx, label, '图文入口');
+      if (clicked) break;
+      // 精确点击失败时退回原来的候选选择器点击
+      await clickSequence(ctx, [btn], '图文入口');
+    }
+    await sleep(1500);
+  }
+
+  const deadline = Date.now() + 20000;
+  let marked = { found: false };
+  while (Date.now() < deadline) {
+    if (ctx.isCancelled()) throw new StepError('cancel', '任务已取消');
+    const probe = await evalScript(ctx, selectors.fileInputScript(cfg.input || [], 'image'));
+    // 图文模式下页面里常常还留着视频输入框，必须等到真的接受图片的那个
+    if (probe && probe.found && (!probe.accept || /image|png|jpg|jpeg|webp/i.test(probe.accept))) {
+      marked = probe;
+      break;
+    }
+    await sleep(500);
+  }
+  if (!marked.found) throw new StepError('image', '找不到图片上传入口');
+
+  if (marked.accept && !/image|png|jpg|jpeg|webp/i.test(marked.accept)) {
+    throw new StepError('image', `找到的上传框不接受图片（accept=${marked.accept}）`);
+  }
+
+  await ctx.cdp.setFileInputFiles('input[data-dsh-file="1"]', images);
+  ctx.log(`已注入 ${images.length} 张图片`);
+
+  const editorAppeared = async (ms) => {
+    const end = Date.now() + ms;
+    while (Date.now() < end) {
+      if (ctx.isCancelled()) throw new StepError('cancel', '任务已取消');
+      const hit = await findTarget(ctx, ctx.platform.title.selectors).catch(() => ({ found: false }));
+      if (hit && hit.found) return true;
+      await sleep(500);
+    }
+    return false;
+  };
+
+  if (await editorAppeared(8000)) return;
+
+  // 有些平台（如快手）图片框是 display:none，且只认「点按钮 → 原生选择框」这条路径
+  if (cfg.uploadButton) {
+    ctx.log(`  直连注入无效，改为点击「${cfg.uploadButton}」走原生选择框`);
+    await ctx.cdp.enableFileChooserIntercept();
+    const waiter = ctx.cdp.waitFileChooser(10000);
+    const clicked = await clickExactText(ctx, cfg.uploadButton, '图片上传');
+    const backendNodeId = clicked ? await waiter : 0;
+    if (backendNodeId) {
+      await ctx.cdp.setFileInputFilesByBackend(backendNodeId, images);
+      ctx.log(`  已通过文件选择框注入 ${images.length} 张图片`);
+      if (await editorAppeared(20000)) return;
+    } else {
+      ctx.log('  没有等到文件选择框');
+    }
+  }
+
+  ctx.log('  仍未响应，补发 change 事件重试');
+  await evalScript(ctx, selectors.triggerFileChangeScript()).catch(() => null);
+  if (await editorAppeared(10000)) return;
+
+  throw new StepError('image', '图片注入后编辑表单没有出现（可能上传失败或页面改版）');
+}
+
+async function uploadVideo(ctx) {  const cfg = ctx.platform.video;
   // 先拦截系统文件选择框，避免点击平台「上传」按钮时弹出原生对话框卡住流程
   await ctx.cdp.enableFileChooserIntercept();
 
@@ -624,7 +713,7 @@ async function runPlatform(opts) {
     await ensureLogin(ctx);
 
     // YouTube 的「创建」菜单在 Shadow DOM 里点不到，改为拿到 channelId 后直达上传弹窗
-    if (platform.uploadEntry) {
+    if (opts.mode !== 'image' && platform.uploadEntry) {
       const channelId = await evalScript(ctx, selectors.channelIdScript()).catch(() => '');
       if (channelId) {
         await navigate(ctx, platform.uploadEntry.replace('{channelId}', channelId));
@@ -633,9 +722,14 @@ async function runPlatform(opts) {
       }
     }
 
-    ctx.setStatus('uploading', '正在上传视频…');
-    await uploadVideo(ctx);
-    await waitUploadComplete(ctx);
+    if (opts.mode === 'image') {
+      ctx.setStatus('uploading', '正在上传图片…');
+      await uploadImages(ctx);
+    } else {
+      ctx.setStatus('uploading', '正在上传视频…');
+      await uploadVideo(ctx);
+      await waitUploadComplete(ctx);
+    }
 
     if (platform.combineTitleDesc) {
       // 快手这类平台没有独立标题框，标题和正文共用「作品描述」，按 标题\n正文 写入
