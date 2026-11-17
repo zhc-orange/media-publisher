@@ -591,32 +591,84 @@ function pageTagChips(inputSelectors) {
   const ir = input.getBoundingClientRect();
   const centerY = ir.top + ir.height / 2;
 
-  // 从输入框往上找 3 层，收集「同一行、体积像 chip」的元素
-  const scopes = [];
-  let node = input.parentElement;
-  for (let i = 0; i < 3 && node; i += 1) {
-    scopes.push(node);
-    node = node.parentElement;
+  // 优先按结构识别（B站：.label-item-v2-container；其它平台用通用类名）
+  const row =
+    input.closest('[class*="input-container"]') ||
+    (input.parentElement && input.parentElement.parentElement) ||
+    input.parentElement;
+
+  const chipSelectors = [
+    '.label-item-v2-container',
+    '[class*="tag-item"]',
+    '[class*="tagItem"]',
+    '[class*="label-item"]',
+    '[class*="chip"]',
+  ];
+  let chipEls = [];
+  if (row) {
+    for (let i = 0; i < chipSelectors.length; i += 1) {
+      let found = [];
+      try {
+        found = Array.prototype.slice.call(row.querySelectorAll(chipSelectors[i]));
+      } catch (e) {
+        found = [];
+      }
+      if (found.length) {
+        chipEls = found;
+        break;
+      }
+    }
+  }
+
+  // 兜底：结构识别失败时用同行的几何位置（老办法）
+  if (!chipEls.length) {
+    const scopes = [];
+    let node = input.parentElement;
+    for (let i = 0; i < 3 && node; i += 1) {
+      scopes.push(node);
+      node = node.parentElement;
+    }
+    const stopWords = /还可以添加|创建标签|添加标签|按回车|Add\b|最多/;
+    const picked = [];
+    for (let s = 0; s < scopes.length; s += 1) {
+      const els = scopes[s].querySelectorAll('*');
+      for (let i = 0; i < els.length; i += 1) {
+        const el = els[i];
+        if (el === input || el.contains(input) || input.contains(el)) continue;
+        const text = norm(el.innerText || el.textContent);
+        if (!text || text.length > 12 || stopWords.test(text)) continue;
+        const r = el.getBoundingClientRect();
+        if (r.width < 20 || r.width > 260 || r.height < 14 || r.height > 48) continue;
+        if (Math.abs(r.top + r.height / 2 - centerY) > 48) continue;
+        if (!isVisible(el)) continue;
+        picked.push({ el: el, text: text, x: r.left, y: r.top, w: r.width, h: r.height });
+      }
+    }
+    // 去掉「包含其它候选」的父容器，只留最内层
+    chipEls = picked
+      .filter(function (a) {
+        return !picked.some(function (b) {
+          return b !== a && a.el !== b.el && a.el.contains(b.el);
+        });
+      })
+      .map(function (c) {
+        return c.el;
+      });
   }
 
   const out = {};
-  const stopWords = /还可以添加|创建标签|添加标签|按回车|Add\b|最多/;
-  for (let s = 0; s < scopes.length; s += 1) {
-    const els = scopes[s].querySelectorAll('*');
-    for (let i = 0; i < els.length; i += 1) {
-      const el = els[i];
-      if (el === input || el.contains(input) || input.contains(el)) continue;
-      const text = norm(el.innerText || el.textContent);
-      if (!text || text.length > 12) continue;
-      if (stopWords.test(text)) continue;
-      const r = el.getBoundingClientRect();
-      if (r.width < 20 || r.width > 260 || r.height < 14 || r.height > 48) continue;
-      const cy = r.top + r.height / 2;
-      if (Math.abs(cy - centerY) > 48) continue; // 必须在同一行
-      if (!isVisible(el)) continue;
-      if (!out[text] || r.width > out[text].w) {
-        out[text] = { text: text, x: r.left, y: r.top, w: r.width, h: r.height };
-      }
+  for (let i = 0; i < chipEls.length; i += 1) {
+    const el = chipEls[i];
+    if (!el || !el.isConnected) continue;
+    // 只取 chip 自身的文字，排除删除按钮/图标里的文本
+    let text = '';
+    const label = el.querySelector('p, [class*="content"], [class*="text"]');
+    text = norm(label ? label.innerText || label.textContent : el.innerText || el.textContent);
+    if (!text || text.length > 12) continue;
+    const r = el.getBoundingClientRect();
+    if (r.width < 10 || r.height < 10) continue;
+    if (!out[text] || r.width > out[text].w) {
+      out[text] = { text: text, x: r.left, y: r.top, w: r.width, h: r.height };
     }
   }
 
@@ -635,40 +687,54 @@ function pageTagChips(inputSelectors) {
 function pageRemoveChip(chipText) {
   const norm = (s) => String(s == null ? '' : s).replace(/\s+/g, '').trim();
   const target = norm(chipText);
-  const all = window.__dshAll(document, '*', []);
+
+  // 按结构找 chip 容器（B站：.label-item-v2-container），再点它内部的关闭元素
+  const chipSelectors = [
+    '.label-item-v2-container',
+    '[class*="tag-item"]',
+    '[class*="tagItem"]',
+    '[class*="label-item"]',
+    '[class*="chip"]',
+  ];
   let chip = null;
-  for (let i = 0; i < all.length; i += 1) {
-    const el = all[i];
-    const t = norm(el.innerText || el.textContent);
-    if (t !== target) continue;
-    const r = el.getBoundingClientRect();
-    if (r.width < 20 || r.width > 260 || r.height < 14 || r.height > 48) continue;
-    chip = el;
+  for (let i = 0; i < chipSelectors.length && !chip; i += 1) {
+    const list = window.__dshAll(document, chipSelectors[i], []);
+    for (let j = 0; j < list.length; j += 1) {
+      const el = list[j];
+      const label = el.querySelector('p, [class*="content"], [class*="text"]');
+      const t = norm(label ? label.innerText || label.textContent : el.innerText || el.textContent);
+      if (t === target) {
+        chip = el;
+        break;
+      }
+    }
+  }
+
+  // 兜底：按文本找最小的可见元素
+  if (!chip) {
+    const all = window.__dshAll(document, '*', []);
+    for (let i = 0; i < all.length; i += 1) {
+      const el = all[i];
+      if (norm(el.innerText || el.textContent) !== target) continue;
+      const r = el.getBoundingClientRect();
+      if (r.width < 10 || r.width > 260 || r.height < 10 || r.height > 48) continue;
+      chip = el;
+    }
   }
   if (!chip) return { ok: false, reason: 'chip_not_found' };
 
-  // 优先找 chip 内的删除按钮
-  const closeSels = ['[class*="close"]', '[class*="delete"]', '[class*="remove"]', 'svg', 'i'];
+  const closeSels = ['.close', '[class*="close"]', '[class*="delete"]', '[class*="remove"]', 'svg'];
   for (let i = 0; i < closeSels.length; i += 1) {
     const btn = chip.querySelector(closeSels[i]);
     if (btn) {
       const r = btn.getBoundingClientRect();
       if (r.width >= 4 && r.height >= 4) {
-        return {
-          ok: true,
-          via: 'element',
-          point: { x: r.left + r.width / 2, y: r.top + r.height / 2 },
-        };
+        return { ok: true, via: 'element', point: { x: r.left + r.width / 2, y: r.top + r.height / 2 } };
       }
     }
   }
-  // 兜底：chip 右边缘内侧
   const cr = chip.getBoundingClientRect();
-  return {
-    ok: true,
-    via: 'rect',
-    point: { x: cr.right - 9, y: cr.top + cr.height / 2 },
-  };
+  return { ok: true, via: 'rect', point: { x: cr.right - 9, y: cr.top + cr.height / 2 } };
 }
 
 /* ------------------------------------------------------------------ */

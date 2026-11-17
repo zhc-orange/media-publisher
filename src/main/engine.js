@@ -439,7 +439,13 @@ async function chipExists(ctx, candidates, tag) {
  * 所以这里做多级兜底，每一级都用「回读」判断是否真的写进去了。
  */
 async function addOneChip(ctx, candidates, tag) {
-  await waitForTarget(ctx, candidates, 10000, '标签输入框');
+  const hit = await waitForTarget(ctx, candidates, 10000, '标签输入框');
+  // 必须真实点击一次：这类控件的输入框平时是不可交互状态，
+  // 只有点击后容器才会切到 active 才吃键盘输入（B站是 .input-container-active）
+  if (hit && hit.rect && hit.rect.width >= 2) {
+    await ctx.cdp.clickAt(hit.rect.x + hit.rect.width / 2, hit.rect.y + hit.rect.height / 2);
+    await sleep(250);
+  }
   await evalScript(ctx, selectors.focusHitScript());
   await sleep(150);
   await typeText(ctx, tag);
