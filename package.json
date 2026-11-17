@@ -36,6 +36,8 @@
     "dev": "electron .",
     "start:no-sandbox": "electron . --no-sandbox",
     "dev:no-sandbox": "electron . --no-sandbox",
+    "start:exe": "node_modules\\electron\\dist\\electron.exe .",
+    "start:exe:ns": "node_modules\\electron\\dist\\electron.exe . --no-sandbox",
     "test": "node scripts/run-tests.mjs",
     "selftest": "electron scripts/selftest.js",
     "selftest:retry": "electron scripts/selftest-retry.js",

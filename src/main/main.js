@@ -8,10 +8,15 @@ const { app, BrowserWindow, Menu, dialog, protocol } = require('electron');
 const path = require('node:path');
 const fs = require('node:fs');
 
-// 数据目录固定在 %APPDATA%，打包前后一致，登录态可长期保留
-app.setName('自媒体发布助手');
+// 数据目录：必须用纯 ASCII 路径。
+// 历史坑：早期用「%APPDATA%\自媒体发布助手」，Chromium 的网络沙箱在非 ASCII 路径上
+// 授予访问权会失败（network_sandbox.cc 报 0x5 拒绝访问），表现为窗口闪退。
+// 可用 MP_DATA_DIR 环境变量覆盖（便于便携使用/排查）。
+app.setName('媒体发布助手');
 try {
-  app.setPath('userData', path.join(app.getPath('appData'), '自媒体发布助手'));
+  const custom = process.env.MP_DATA_DIR && String(process.env.MP_DATA_DIR).trim();
+  const base = process.env.LOCALAPPDATA || app.getPath('appData');
+  app.setPath('userData', custom || path.join(base, 'MediaPublisher'));
 } catch (err) {
   /* 极端情况下保留默认目录 */
 }
