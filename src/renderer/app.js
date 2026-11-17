@@ -284,6 +284,7 @@ async function resetForm(options = {}) {
   const hasContent = !!(
     state.video ||
     state.cover ||
+    state.images.length ||
     $('#input-title').value.trim() ||
     $('#input-desc').value.trim() ||
     $('#input-title-en').value.trim() ||
@@ -295,6 +296,7 @@ async function resetForm(options = {}) {
   state.video = null;
   state.cover = null;
   state.tags = [];
+  state.images = [];
   $('#input-title').value = '';
   $('#input-desc').value = '';
   $('#input-tags').value = '';
@@ -305,11 +307,13 @@ async function resetForm(options = {}) {
   try {
     await api.setMedia('video', '');
     await api.setMedia('cover', '');
+    await api.syncImages([]);
   } catch (err) {
     /* ignore */
   }
   renderVideoInfo();
   renderCoverInfo();
+  renderImages();
   renderTags();
   updateCounters();
   saveDraft();
@@ -433,6 +437,7 @@ window.__mpDebug = {
     renderImages();
   },
   getImages: () => state.images.map((img) => img.path),
+  clearForm: () => resetForm({ skipConfirm: true }),
 };
 
 // 拖拽排序：记录当前拖起的是第几张

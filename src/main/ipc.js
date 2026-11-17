@@ -177,7 +177,15 @@ function registerIpc(ctx) {
   handle('task:start', (payload) => {
     const task = payload && payload.task;
     if (!task) throw new Error('缺少任务参数');
-    if (!task.videoPath) throw new Error('请先选择视频文件');
+    const isImage = task.mode === 'image';
+    if (isImage) {
+      const images = Array.isArray(task.images) ? task.images.filter(Boolean) : [];
+      if (!images.length) throw new Error('请先选择图片（图文模式至少 1 张）');
+      const missing = images.find((p) => !fs.existsSync(p));
+      if (missing) throw new Error(`图片不存在：${missing}`);
+    } else if (!task.videoPath) {
+      throw new Error('请先选择视频文件');
+    }
     if (!Array.isArray(task.platforms) || !task.platforms.length) throw new Error('请至少勾选一个平台');
     if (!String(task.title || '').trim()) throw new Error('标题不能为空');
     if (runner.isRunning) throw new Error('已有任务正在执行，请等待完成或先取消');
@@ -203,7 +211,12 @@ function registerIpc(ctx) {
     const platformId = payload && payload.platformId;
     if (!task || !platformId) throw new Error('缺少重试参数');
     getPlatform(platformId);
-    if (!task.videoPath) throw new Error('缺少视频文件，请先重新选择');
+    if (task.mode === 'image') {
+      const images = Array.isArray(task.images) ? task.images.filter(Boolean) : [];
+      if (!images.length) throw new Error('缺少图片，请先重新选择');
+    } else if (!task.videoPath) {
+      throw new Error('缺少视频文件，请先重新选择');
+    }
     if (runner.isRunning) {
       return runner.enqueueRetry(task, platformId);
     }

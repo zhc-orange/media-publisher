@@ -173,8 +173,30 @@ async function captureUiAndQuit() {
               await sleep(150);
               out.imageOrderAfterDrag = window.__mpDebug.getImages().map((p) => p.split('/').pop());
             }
+
+            // 图文模式启动校验：不应该再报「请先选择视频文件」
+            try {
+              await window.api.startTask({
+                mode: 'image',
+                images: testImage ? [testImage] : [],
+                videoPath: '',
+                title: 'probe',
+                platforms: [],
+              });
+              out.imageTaskStartError = 'NO_ERROR';
+            } catch (err) {
+              out.imageTaskStartError = String(err && err.message ? err.message : err);
+            }
+
+            // 清空表单必须把图片一起清掉
+            const before = window.__mpDebug.getImages().length;
+            await window.__mpDebug.clearForm();
+            await sleep(150);
+            out.imagesClearedByReset = before > 0 && window.__mpDebug.getImages().length === 0;
+            out.tilesAfterReset = document.querySelectorAll('.image-tile:not(.image-add)').length;
+
             // 只有测试图片时才保留（便于截图核对九宫格），否则清空
-            if (!testImage) window.__mpDebug.setImages([]);
+            if (testImage) window.__mpDebug.setImages([testImage, testImage, testImage]);
           }
           return out;
         })()`,
