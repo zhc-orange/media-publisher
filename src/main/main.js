@@ -138,6 +138,35 @@ async function captureUiAndQuit() {
             q('#mode-seg .seg[data-mode="video"]').click();
             await sleep(150);
             out.modeBackToVideo = q('#video-field').classList.contains('hidden') === false;
+            // 最后停在图文模式，便于截图核对新版头部
+            imgSeg.click();
+            await sleep(200);
+          }
+          // 图片拖拽：拖入高亮 + 拖拽排序
+          const dz = q('#image-drop');
+          if (dz) {
+            dz.dispatchEvent(new DragEvent('dragover', { bubbles: true, cancelable: true }));
+            await sleep(100);
+            out.imageDropzoneActive = dz.classList.contains('dragover');
+            dz.dispatchEvent(new DragEvent('dragleave', { bubbles: true }));
+            await sleep(80);
+            out.imageDropzoneReset = !dz.classList.contains('dragover');
+          }
+          if (window.__mpDebug) {
+            window.__mpDebug.setImages(['C:/tmp/a.png', 'C:/tmp/b.png', 'C:/tmp/c.png']);
+            await sleep(150);
+            const items = Array.prototype.slice.call(document.querySelectorAll('.image-item'));
+            out.imageItemCount = items.length;
+            out.imageItemsDraggable = items.every((el) => el.draggable === true);
+            if (items.length === 3) {
+              const dt = new DataTransfer();
+              items[0].dispatchEvent(new DragEvent('dragstart', { bubbles: true, dataTransfer: dt }));
+              items[2].dispatchEvent(new DragEvent('dragover', { bubbles: true, cancelable: true, dataTransfer: dt }));
+              items[2].dispatchEvent(new DragEvent('drop', { bubbles: true, cancelable: true, dataTransfer: dt }));
+              await sleep(150);
+              out.imageOrderAfterDrag = window.__mpDebug.getImages().map((p) => p.split('/').pop());
+            }
+            window.__mpDebug.setImages([]);
           }
           return out;
         })()`,

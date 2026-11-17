@@ -426,6 +426,101 @@ function syncEnglishVisibility() {
 
 /* ---------------- 视频 / 图文 模式切换 ---------------- */
 
+// 自检钩子：让 --ui-check 能验证图片列表渲染与拖拽排序（不影响正常使用）
+window.__mpDebug = {
+  setImages: (list) => {
+    state.images = (list || []).map((p) => ({ path: p, name: p.split(/[\\/]/).pop(), sizeMB: 0 }));
+    renderImages();
+  },
+  getImages: () => state.images.map((img) => img.path),
+};
+
+// 拖拽排序：记录当前拖起的是第几张
+let imageDragIndex = -1;
+
+/**
+ * 把拖进来的文件加入图片列表（过滤格式、去重、补大小）。
+ * 走 file.path，Electron 拖拽文件时能拿到真实路径。
+ */
+async function addImageFiles(fileList) {
+  const allowed = ['.jpg', '.jpeg', '.png', '.webp', '.bmp'];
+  const files = Array.from(fileList || []);
+  if (!files.length) return;
+
+  const added = [];
+  const rejected = [];
+  for (const file of files) {
+    const fullPath = (file && (file.path || api.pathForFile(file))) || '';
+    if (!fullPath) continue;
+    const ext = (fullPath.match(/\.[^.\\/]+$/) || [''])[0].toLowerCase();
+    if (!allowed.includes(ext)) {
+      rejected.push(ext || '未知');
+      continue;
+    }
+    if (state.images.some((img) => img.path === fullPath)) continue;
+    let sizeMB = 0;
+    try {
+      const stat = await api.imageStat(fullPath);
+      sizeMB = stat.sizeMB || 0;
+    } catch (err) {
+      /* 拿不到大小不影响使用 */
+    }
+    added.push({ path: fullPath, name: fullPath.split(/[\\/]/).pop(), sizeMB });
+  }
+
+  if (rejected.length) toast(T('toast.imageBadFormat', { ext: rejected[0] }), 'error');
+  if (!added.length) return;
+  state.images = state.images.concat(added);
+  renderImages();
+  saveDraft();
+  toast(T('toast.imagesSelected', { n: state.images.length }));
+}
+
+function bindImageDrag(item, index) {
+  item.draggable = true;
+  item.addEventListener('dragstart', (event) => {
+    imageDragIndex = index;
+    item.classList.add('dragging');
+    try {
+      event.dataTransfer.effectAllowed = 'move';
+      event.dataTransfer.setData('text/plain', String(index));
+    } catch (err) {
+      /* ignore */
+    }
+  });
+  item.addEventListener('dragend', () => {
+    imageDragIndex = -1;
+    item.classList.remove('dragging');
+    for (const el of document.querySelectorAll('.image-item.drop-target')) {
+      el.classList.remove('drop-target');
+    }
+  });
+  item.addEventListener('dragover', (event) => {
+    if (imageDragIndex < 0) return;
+    event.preventDefault();
+    event.dataTransfer.dropEffect = 'move';
+    item.classList.add('drop-target');
+  });
+  item.addEventListener('dragleave', () => {
+    item.classList.remove('drop-target');
+  });
+  item.addEventListener('drop', (event) => {
+    if (imageDragIndex < 0) return;
+    event.preventDefault();
+    event.stopPropagation();
+    item.classList.remove('drop-target');
+    const from = imageDragIndex;
+    const to = index;
+    if (from === to) return;
+    const moved = state.images.splice(from, 1)[0];
+    if (!moved) return;
+    state.images.splice(to, 0, moved);
+    imageDragIndex = -1;
+    renderImages();
+    saveDraft();
+  });
+}
+
 function renderImages() {
   const wrap = $('#image-list');
   if (!wrap) return;
@@ -447,6 +542,7 @@ function renderImages() {
     });
     item.appendChild(name);
     item.appendChild(del);
+    bindImageDrag(item, index);
     wrap.appendChild(item);
   });
 
@@ -1057,6 +1153,27 @@ function bindEvents() {
     renderImages();
     saveDraft();
   });
+
+  // 拖拽图片到「图片」区域即可加入（像朋友圈那样），支持多文件
+  const imageDrop = $('#image-drop');
+  if (imageDrop) {
+    const setDrag = (on) => imageDrop.classList.toggle('dragover', on);
+    for (const type of ['dragenter', 'dragover']) {
+      imageDrop.addEventListener(type, (event) => {
+        event.preventDefault();
+        event.stopPropagation();
+        setDrag(true);
+      });
+    }
+    imageDrop.addEventListener('dragleave', () => setDrag(false));
+    imageDrop.addEventListener('drop', async (event) => {
+      event.preventDefault();
+      event.stopPropagation();
+      setDrag(false);
+      const files = event.dataTransfer && event.dataTransfer.files;
+      if (files && files.length) await addImageFiles(files);
+    });
+  }
 
   $('#btn-pick-cover').addEventListener('click', async () => {
     try {

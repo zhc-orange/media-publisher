@@ -49,20 +49,16 @@
       <section class="content">
         <div class="content-inner">
           <div class="card form-card">
-            <div class="card-head">
-              <h2 class="card-title" data-i18n="form.title">视频信息</h2>
-              <span class="muted-12" data-i18n="form.sub">录入一次，自动填写到所选平台</span>
-              <button id="btn-reset-form" class="link-btn card-reset" data-i18n="form.reset" data-i18n-title="form.resetTitle">清空表单</button>
-            </div>
-
-            <div class="field">
-              <div class="label-row">
-                <label class="label" data-i18n="form.mode">发布类型</label>
+            <div class="card-head card-head-inline">
+              <div class="mode-inline">
+                <span class="label" data-i18n="form.mode">发布类型</span>
                 <div id="mode-seg" class="seg-control">
                   <button type="button" class="seg" data-mode="video" data-i18n="mode.video">视频</button>
                   <button type="button" class="seg" data-mode="image" data-i18n="mode.image">图文</button>
                 </div>
               </div>
+              <span class="muted-12 head-hint" data-i18n="form.sub">录入一次，自动填写到所有平台</span>
+              <button id="btn-reset-form" class="link-btn card-reset" data-i18n="form.reset" data-i18n-title="form.resetTitle">清空表单</button>
             </div>
 
             <div class="field" id="video-field">

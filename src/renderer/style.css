@@ -1283,6 +1283,7 @@ button {
     max-height: 42vh;
   }
 
+}
 /* ---------------- 英文文案（可折叠，默认收起） ---------------- */
 .en-block {
   border: 0.5px solid var(--border-l2);
@@ -1335,6 +1336,70 @@ button {
   border: 0.5px solid var(--border-l2);
   border-radius: 8px;
   background: var(--bg-l2, transparent);
+  cursor: grab;
+  transition: border-color 0.12s ease, opacity 0.12s ease;
+}
+
+.image-item:active {
+  cursor: grabbing;
+}
+
+.image-item.dragging {
+  opacity: 0.45;
+}
+
+.image-item.drop-target {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 2px var(--accent-ring);
+}
+
+/* 把文件拖到上传区时的提示 */
+.dropzone.dragover {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+}
+
+/* 顶部一行：发布类型 + 提示 + 清空表单 */
+.card-head-inline {
+  display: flex;
+  flex-wrap: nowrap;
+  align-items: center;
+  gap: 12px;
+}
+
+.mode-inline {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  flex: 0 0 auto;
+  flex-wrap: nowrap;
+}
+
+.mode-inline .label {
+  display: inline;
+  margin: 0;
+  white-space: nowrap;
+}
+
+.mode-inline .seg-control,
+.card-head-inline .seg-control {
+  display: inline-flex;
+  align-items: center;
+  flex: 0 0 auto;
+}
+
+.head-hint {
+  flex: 1 1 auto;
+  margin-left: 0;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.card-head-inline .card-reset {
+  margin-left: 0;
+  flex: 0 0 auto;
 }
 
 .image-name {
@@ -1344,5 +1409,4 @@ button {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-}
 }
