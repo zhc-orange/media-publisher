@@ -153,20 +153,28 @@ async function captureUiAndQuit() {
             out.imageDropzoneReset = !dz.classList.contains('dragover');
           }
           if (window.__mpDebug) {
-            window.__mpDebug.setImages(['C:/tmp/a.png', 'C:/tmp/b.png', 'C:/tmp/c.png']);
-            await sleep(150);
-            const items = Array.prototype.slice.call(document.querySelectorAll('.image-item'));
-            out.imageItemCount = items.length;
-            out.imageItemsDraggable = items.every((el) => el.draggable === true);
-            if (items.length === 3) {
+            const testImage = ${JSON.stringify(process.env.MP_TEST_IMAGE || '')};
+            window.__mpDebug.setImages(
+              testImage ? [testImage, testImage, testImage] : ['C:/tmp/a.png', 'C:/tmp/b.png', 'C:/tmp/c.png']
+            );
+            await sleep(700);
+            const tiles = Array.prototype.slice.call(document.querySelectorAll('.image-tile:not(.image-add)'));
+            out.imageItemCount = tiles.length;
+            out.imageItemsDraggable = tiles.every((el) => el.draggable === true);
+            out.imageThumbLoaded = tiles.length > 0 && tiles.every((el) => {
+              const img = el.querySelector('img');
+              return !!img && img.complete && img.naturalWidth > 0;
+            });
+            if (tiles.length === 3) {
               const dt = new DataTransfer();
-              items[0].dispatchEvent(new DragEvent('dragstart', { bubbles: true, dataTransfer: dt }));
-              items[2].dispatchEvent(new DragEvent('dragover', { bubbles: true, cancelable: true, dataTransfer: dt }));
-              items[2].dispatchEvent(new DragEvent('drop', { bubbles: true, cancelable: true, dataTransfer: dt }));
+              tiles[0].dispatchEvent(new DragEvent('dragstart', { bubbles: true, dataTransfer: dt }));
+              tiles[2].dispatchEvent(new DragEvent('dragover', { bubbles: true, cancelable: true, dataTransfer: dt }));
+              tiles[2].dispatchEvent(new DragEvent('drop', { bubbles: true, cancelable: true, dataTransfer: dt }));
               await sleep(150);
               out.imageOrderAfterDrag = window.__mpDebug.getImages().map((p) => p.split('/').pop());
             }
-            window.__mpDebug.setImages([]);
+            // 只有测试图片时才保留（便于截图核对九宫格），否则清空
+            if (!testImage) window.__mpDebug.setImages([]);
           }
           return out;
         })()`,

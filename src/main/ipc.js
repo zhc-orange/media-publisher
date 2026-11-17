@@ -115,8 +115,14 @@ function registerIpc(ctx) {
     });
   });
 
-  handle('images:stat', (payload) => {
-    const filePath = payload && payload.path;
+  // 渲染层每次改变图片列表都同步一次，供 app-media://image 读取缩略图
+  handle('images:sync', (paths) => {
+    const list = Array.isArray(paths) ? paths.filter((p) => typeof p === 'string' && p) : [];
+    mediaStore.setImages(list.map((p) => path.resolve(p)));
+    return { count: list.length };
+  });
+
+  handle('images:stat', (payload) => {    const filePath = payload && payload.path;
     if (!filePath) throw new Error('缺少文件路径');
     const resolved = path.resolve(String(filePath));
     const stat = fs.statSync(resolved);

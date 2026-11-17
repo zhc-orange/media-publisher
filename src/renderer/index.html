@@ -83,16 +83,25 @@
                 <label class="label"><span data-i18n="form.images">图片</span> <span class="req">*</span></label>
                 <span id="image-limits" class="field-hint"></span>
               </div>
-              <div id="image-drop" class="dropzone">
-                <div class="picker">
-                  <button id="btn-pick-images" class="btn btn-ghost" data-i18n="form.pickImages">选择图片</button>
-                  <span id="image-info" class="picked muted" data-i18n="form.noImages">尚未选择，可一次多选</span>
-                  <button id="btn-clear-images" class="link-btn hidden" data-i18n="form.removeAll">全部移除</button>
+              <div id="image-drop" class="image-drop">
+                <div id="image-list" class="image-grid">
+                  <button
+                    type="button"
+                    id="btn-pick-images"
+                    class="image-tile image-add"
+                    data-i18n-title="form.pickImages"
+                    title="选择图片"
+                  >
+                    +
+                  </button>
                 </div>
               </div>
-              <div id="image-list" class="image-list"></div>
+              <div class="image-toolbar">
+                <span id="image-info" class="field-hint" data-i18n="form.noImages">尚未选择，可一次多选，也可直接把图片拖进来</span>
+                <button id="btn-clear-images" class="link-btn hidden" data-i18n="form.removeAll">全部移除</button>
+              </div>
               <div class="field-hint" data-i18n="form.imageHint">
-                顺序即发布顺序；各平台上限不同（小红书 18 张 / 抖音 35 张 / 快手 31 张）。
+                拖动缩略图可调整顺序（顺序即发布顺序）；各平台上限不同（小红书 18 张 / 抖音 35 张 / 快手 31 张）。
               </div>
             </div>
 

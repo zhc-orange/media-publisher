@@ -1320,43 +1320,133 @@ button {
   padding-top: 10px;
 }
 
-/* ---------------- 图文模式：已选图片列表 ---------------- */
-.image-list {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
+/* ---------------- 图文模式：朋友圈式缩略图九宫格 ---------------- */
+.image-drop {
   margin-top: 10px;
+  padding: 10px;
+  border-radius: 10px;
+  border: 0.5px dashed transparent;
+  transition: border-color 0.12s ease, background 0.12s ease;
 }
 
-.image-item {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  padding: 6px 10px;
-  border: 0.5px solid var(--border-l2);
+.image-drop.dragover {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+}
+
+.image-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, 94px);
+  gap: 8px;
+}
+
+.image-tile {
+  position: relative;
+  width: 94px;
+  height: 94px;
   border-radius: 8px;
-  background: var(--bg-l2, transparent);
+  overflow: hidden;
+  background: var(--bg-l2, rgba(0, 0, 0, 0.04));
+  border: 0.5px solid var(--border-l2);
   cursor: grab;
-  transition: border-color 0.12s ease, opacity 0.12s ease;
+  transition: border-color 0.12s ease, opacity 0.12s ease, box-shadow 0.12s ease;
 }
 
-.image-item:active {
+.image-tile:active {
   cursor: grabbing;
 }
 
-.image-item.dragging {
-  opacity: 0.45;
+.image-tile img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
 }
 
-.image-item.drop-target {
+.image-tile.dragging {
+  opacity: 0.4;
+}
+
+.image-tile.drop-target {
   border-color: var(--accent);
   box-shadow: 0 0 0 2px var(--accent-ring);
 }
 
-/* 把文件拖到上传区时的提示 */
-.dropzone.dragover {
+.image-tile-broken::after {
+  content: "预览失败";
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 11px;
+  color: var(--label-tertiary);
+}
+
+.tile-index {
+  position: absolute;
+  left: 4px;
+  bottom: 4px;
+  min-width: 16px;
+  height: 16px;
+  padding: 0 4px;
+  border-radius: 8px;
+  font-size: 10px;
+  line-height: 16px;
+  text-align: center;
+  color: #fff;
+  background: rgba(0, 0, 0, 0.55);
+}
+
+.tile-remove {
+  position: absolute;
+  right: 3px;
+  top: 3px;
+  width: 18px;
+  height: 18px;
+  padding: 0;
+  border: none;
+  border-radius: 50%;
+  font-size: 13px;
+  line-height: 18px;
+  color: #fff;
+  background: rgba(0, 0, 0, 0.55);
+  opacity: 0;
+  cursor: pointer;
+  transition: opacity 0.12s ease;
+}
+
+.image-tile:hover .tile-remove {
+  opacity: 1;
+}
+
+.image-tile.image-add {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 26px;
+  font-weight: 300;
+  color: var(--label-tertiary);
+  background: transparent;
+  border: 0.5px dashed var(--border-l2);
+  cursor: pointer;
+}
+
+.image-tile.image-add:hover {
+  color: var(--accent);
   border-color: var(--accent);
   background: var(--accent-soft);
+}
+
+.image-toolbar {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-top: 8px;
+}
+
+.image-toolbar .link-btn {
+  margin-left: auto;
 }
 
 /* 顶部一行：发布类型 + 提示 + 清空表单 */
@@ -1400,13 +1490,4 @@ button {
 .card-head-inline .card-reset {
   margin-left: 0;
   flex: 0 0 auto;
-}
-
-.image-name {
-  flex: 1;
-  font-size: 12px;
-  color: var(--label-secondary);
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
 }

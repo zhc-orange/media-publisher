@@ -1,4 +1,4 @@
-﻿'use strict';
+'use strict';
 
 /**
  * 渲染层国际化：中文 / English。
@@ -27,10 +27,10 @@
       'mode.image': '图文',
       'form.images': '图片',
       'form.pickImages': '选择图片',
-      'form.noImages': '尚未选择，可一次多选',
+      'form.noImages': '尚未选择，可一次多选，也可直接把图片拖进来',
       'form.imagesSelected': '已选 {n} 张',
       'form.removeAll': '全部移除',
-      'form.imageHint': '顺序即发布顺序；各平台上限不同（小红书 18 张 / 抖音 35 张 / 快手 31 张）。',
+      'form.imageHint': '拖动缩略图可调整顺序（顺序即发布顺序）；各平台上限不同（小红书 18 张 / 抖音 35 张 / 快手 31 张）。',
       'form.videoHint': '',
       'form.pick': '选择视频',
       'form.noVideo': '尚未选择，也可以把视频拖到这里',
@@ -213,10 +213,10 @@
       'mode.image': 'Image post',
       'form.images': 'Images',
       'form.pickImages': 'Pick images',
-      'form.noImages': 'Nothing selected yet; multi-select is supported',
+      'form.noImages': 'Nothing selected yet — pick several, or drop images here',
       'form.imagesSelected': '{n} selected',
       'form.removeAll': 'Remove all',
-      'form.imageHint': 'Order = publish order; limits differ (Xiaohongshu 18 / Douyin 35 / Kuaishou 31).',
+      'form.imageHint': 'Drag a thumbnail to reorder (order = publish order); limits differ (Xiaohongshu 18 / Douyin 35 / Kuaishou 31).',
       'form.videoHint': '',
       'form.pick': 'Choose video',
       'form.noVideo': 'No file selected — you can also drag a video here',

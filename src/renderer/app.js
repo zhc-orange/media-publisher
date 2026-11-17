@@ -524,26 +524,62 @@ function bindImageDrag(item, index) {
 function renderImages() {
   const wrap = $('#image-list');
   if (!wrap) return;
-  wrap.innerHTML = '';
+
+  // 登记给主进程，渲染层才能通过 app-media://image 读到这些文件
+  api.syncImages(state.images.map((img) => img.path)).catch(() => null);
+
+  // 清掉旧缩略图，保留末尾的「+」格子
+  for (const el of Array.from(wrap.querySelectorAll('.image-tile'))) {
+    if (!el.classList.contains('image-add')) el.remove();
+  }
+  const addBtn = wrap.querySelector('.image-add');
+
   state.images.forEach((img, index) => {
-    const item = document.createElement('div');
-    item.className = 'image-item';
-    const name = document.createElement('span');
-    name.className = 'image-name';
-    name.textContent = `${index + 1}. ${img.name}`;
-    name.title = img.path;
+    const tile = document.createElement('div');
+    tile.className = 'image-tile';
+    tile.title = img.path;
+
+    const thumb = document.createElement('img');
+    const loadSrc = () => {
+      thumb.src = `app-media://image?i=${index}&v=${Date.now()}`;
+    };
+    thumb.alt = img.name;
+    thumb.draggable = false;
+    // 登记是异步 IPC，首次请求可能早于登记完成，失败后重试一次
+    let retried = false;
+    thumb.addEventListener('error', () => {
+      if (!retried) {
+        retried = true;
+        setTimeout(loadSrc, 200);
+        return;
+      }
+      tile.classList.add('image-tile-broken');
+      tile.title = `${img.path}（无法预览）`;
+    });
+    loadSrc();
+
+    const badge = document.createElement('span');
+    badge.className = 'tile-index';
+    badge.textContent = String(index + 1);
+
     const del = document.createElement('button');
-    del.className = 'link-btn';
-    del.textContent = T('form.remove');
-    del.addEventListener('click', () => {
+    del.type = 'button';
+    del.className = 'tile-remove';
+    del.textContent = '×';
+    del.title = T('form.remove');
+    del.addEventListener('click', (event) => {
+      event.stopPropagation();
       state.images.splice(index, 1);
       renderImages();
       saveDraft();
     });
-    item.appendChild(name);
-    item.appendChild(del);
-    bindImageDrag(item, index);
-    wrap.appendChild(item);
+
+    tile.appendChild(thumb);
+    tile.appendChild(badge);
+    tile.appendChild(del);
+    bindImageDrag(tile, index);
+    if (addBtn) wrap.insertBefore(tile, addBtn);
+    else wrap.appendChild(tile);
   });
 
   const info = $('#image-info');
@@ -551,7 +587,6 @@ function renderImages() {
     info.textContent = state.images.length
       ? T('form.imagesSelected', { n: state.images.length })
       : T('form.noImages');
-    info.classList.toggle('muted', !state.images.length);
   }
   const clearBtn = $('#btn-clear-images');
   if (clearBtn) clearBtn.classList.toggle('hidden', !state.images.length);
@@ -1140,6 +1175,7 @@ function bindEvents() {
       const picked = await api.pickImages();
       if (!picked || !picked.length) return;
       state.images = picked;
+      await api.syncImages(state.images.map((img) => img.path)).catch(() => null);
       renderImages();
       saveDraft();
       toast(T('toast.imagesSelected', { n: picked.length }));

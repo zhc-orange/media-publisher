@@ -75,9 +75,12 @@ function registerMediaProtocol() {
   protocol.handle('app-media', async (request) => {
     try {
       const url = new URL(request.url);
-      const kind = url.hostname === 'video' ? 'video' : url.hostname === 'cover' ? 'cover' : '';
-      if (!kind) return new Response('not found', { status: 404 });
-      const filePath = mediaStore.get(kind);
+      const host = url.hostname;
+      let filePath = '';
+      if (host === 'video') filePath = mediaStore.get('video');
+      else if (host === 'cover') filePath = mediaStore.get('cover');
+      else if (host === 'image') filePath = mediaStore.getImage(url.searchParams.get('i'));
+      else return new Response('not found', { status: 404 });
       if (!filePath || !fs.existsSync(filePath)) return new Response('not found', { status: 404 });
       const stat = fs.statSync(filePath);
       if (!stat.isFile()) return new Response('not found', { status: 404 });
