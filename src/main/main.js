@@ -24,6 +24,18 @@ try {
 app.commandLine.appendSwitch('lang', 'zh-CN');
 app.commandLine.appendSwitch('disable-blink-features', 'AutomationControlled');
 
+// 兼容模式：部分 Windows 环境下 Chromium 无法给网络/GPU 子进程授权缓存目录
+// （日志表现为 network_sandbox.cc ... Failed to grant sandbox access ... 0x5），
+// 结果就是进程启动后立刻退出。用 MP_NO_SANDBOX=1 或 --mp-no-sandbox 启动可绕过。
+const compatMode =
+  process.env.MP_NO_SANDBOX === '1' || process.argv.includes('--mp-no-sandbox');
+if (compatMode) {
+  app.commandLine.appendSwitch('no-sandbox');
+  app.commandLine.appendSwitch('disable-gpu-sandbox');
+  app.commandLine.appendSwitch('disable-features', 'NetworkServiceSandbox');
+  console.warn('[startup] 兼容模式：已关闭 Chromium 沙箱与网络服务沙箱');
+}
+
 // 网络模式必须在 app ready 之前决定：direct = 忽略系统代理（代理软件异常时用）
 function readEarlySettings() {
   try {
