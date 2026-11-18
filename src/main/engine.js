@@ -266,6 +266,15 @@ async function waitUploadAccepted(ctx, timeoutMs, before) {
   return { ok: false, state: last };
 }
 
+/** 当前页面地址（不同 view 实现可能抛错，统一兜底） */
+function getUrl(ctx) {
+  try {
+    return ctx.view.webContents.getURL() || '';
+  } catch (err) {
+    return '';
+  }
+}
+
 /**
  * 按精确文本点击（tab / 按钮）。比 text= 稳：要求文本完全相等、且在视口内。
  * 返回是否点到了。
@@ -288,6 +297,7 @@ async function uploadImages(ctx) {
   const images = (ctx.task && ctx.task.images) || [];
   if (!images.length) throw new StepError('image', '没有选择图片');
 
+  const beforeUrl = getUrl(ctx);
   if (cfg.openButtons && cfg.openButtons.length) {
     // 列表页（如视频号图文管理）是异步渲染的，按钮可能晚几百毫秒才出现，
     // 所以这里轮询等待，而不是点一次失败就跳下一个候选
@@ -296,6 +306,13 @@ async function uploadImages(ctx) {
     while (Date.now() < deadline && !clicked) {
       if (ctx.isCancelled()) throw new StepError('cancel', '任务已取消');
       for (const btn of cfg.openButtons) {
+        const label = btn.startsWith('text=') ? btn.slice(5) : '';
+        // 优先精确文本点击（会先滚动到视口内再点），避免命中屏幕外的同名文案；
+        // 精确匹配不到时再退回候选选择器（支持"容器里包含该文案"的场景）
+        if (label && (await clickExactText(ctx, label, '图文入口'))) {
+          clicked = true;
+          break;
+        }
         const hit = await findTarget(ctx, [btn]).catch(() => ({ found: false }));
         if (hit && hit.found) {
           await clickTarget(ctx, [btn], '图文入口', 8000);
@@ -307,6 +324,29 @@ async function uploadImages(ctx) {
     }
     if (!clicked) ctx.log('  没有找到图文入口按钮，直接尝试查找上传框');
     await sleep(1500);
+
+    // 关键：列表页本身可能就带一个隐藏的 file input，必须等真正切到编辑页
+    // 再去找上传框，否则图片会被塞进列表页那个无关的框里（表现为"注入成功但无反应"）
+    const navDeadline = Date.now() + 20000;
+    let moved = false;
+    while (Date.now() < navDeadline) {
+      if (ctx.isCancelled()) throw new StepError('cancel', '任务已取消');
+      const url = getUrl(ctx);
+      if (url && beforeUrl && url !== beforeUrl) {
+        moved = true;
+        ctx.log(`  已进入编辑页：${url}`);
+        break;
+      }
+      const hit = await findTarget(ctx, ctx.platform.title.selectors).catch(() => ({ found: false }));
+      if (hit && hit.found) {
+        moved = true;
+        ctx.log('  编辑表单已出现');
+        break;
+      }
+      await sleep(700);
+    }
+    if (!moved) ctx.log('  没有检测到页面切换，继续在当前页面查找上传框');
+    await sleep(1200);
   }
 
   const deadline = Date.now() + 20000;
