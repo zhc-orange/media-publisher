@@ -289,13 +289,23 @@ async function uploadImages(ctx) {
   if (!images.length) throw new StepError('image', '没有选择图片');
 
   if (cfg.openButtons && cfg.openButtons.length) {
-    for (const btn of cfg.openButtons) {
-      const label = btn.startsWith('text=') ? btn.slice(5) : btn;
-      const clicked = await clickExactText(ctx, label, '图文入口');
-      if (clicked) break;
-      // 精确点击失败时退回原来的候选选择器点击
-      await clickSequence(ctx, [btn], '图文入口');
+    // 列表页（如视频号图文管理）是异步渲染的，按钮可能晚几百毫秒才出现，
+    // 所以这里轮询等待，而不是点一次失败就跳下一个候选
+    const deadline = Date.now() + 25000;
+    let clicked = false;
+    while (Date.now() < deadline && !clicked) {
+      if (ctx.isCancelled()) throw new StepError('cancel', '任务已取消');
+      for (const btn of cfg.openButtons) {
+        const hit = await findTarget(ctx, [btn]).catch(() => ({ found: false }));
+        if (hit && hit.found) {
+          await clickTarget(ctx, [btn], '图文入口', 8000);
+          clicked = true;
+          break;
+        }
+      }
+      if (!clicked) await sleep(1000);
     }
+    if (!clicked) ctx.log('  没有找到图文入口按钮，直接尝试查找上传框');
     await sleep(1500);
   }
 

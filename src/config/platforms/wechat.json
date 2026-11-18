@@ -24,7 +24,7 @@
   },
   "image": {
     "entry": "https://channels.weixin.qq.com/platform/post/finderNewLifePostList",
-    "openButtons": ["text=发表图文", "text=发表动态", "text=发表", "text=新建", "text=创作"],
+    "openButtons": ["text=发表图文", "text=发表图文笔记", "text=新建图文", "text=发表动态"],
     "input": ["input[type=\"file\"][accept*=\"image\"]", "input[type=\"file\"]"],
     "maxImages": 9,
     "maxFileMB": 30
