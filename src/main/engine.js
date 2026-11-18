@@ -311,7 +311,14 @@ async function uploadImages(ctx) {
     }
     await sleep(500);
   }
-  if (!marked.found) throw new StepError('image', '找不到图片上传入口');
+  if (!marked.found) {
+    // 把页面上可见的可点文本打出来，方便校准入口按钮
+    const texts = await evalScript(ctx, selectors.clickableTextsScript(24)).catch(() => []);
+    if (Array.isArray(texts) && texts.length) {
+      ctx.log(`  页面上可点的文本：${texts.join(' / ')}`);
+    }
+    throw new StepError('image', '找不到图片上传入口');
+  }
 
   if (marked.accept && !/image|png|jpg|jpeg|webp/i.test(marked.accept)) {
     throw new StepError('image', `找到的上传框不接受图片（accept=${marked.accept}）`);
@@ -712,6 +719,14 @@ async function runPlatform(opts) {
       ? platform.image.entry
       : platform.entry;
     await navigate(ctx, startUrl);
+    if (opts.mode === 'image') {
+      // 图文入口常常会重定向（未登录会跳 login.html），把实际地址打出来便于排查
+      try {
+        ctx.log(`  页面地址：${opts.view.webContents.getURL() || '(未知)'}`);
+      } catch (err) {
+        /* ignore */
+      }
+    }
 
     ctx.setStatus('opening', '检查登录状态…');
     await ensureLogin(ctx);

@@ -793,11 +793,35 @@ function pagePickByText(exactText) {
 /* ------------------------------------------------------------------ */
 /* 主进程：登录态判定（IPC 与引擎共用同一套规则）                        */
 /* ------------------------------------------------------------------ */
+/* ------------------------------------------------------------------ */
+/* 页面内：收集可见的可点文本（失败时用于诊断入口按钮）                  */
+/* ------------------------------------------------------------------ */
+function pageClickableTexts(limit) {
+  const max = Number(limit) || 20;
+  const norm = (s) => String(s == null ? '' : s).replace(/\s+/g, ' ').trim();
+  const out = [];
+  const els = window.__dshAll(document, 'button,a,[role="button"],span,div,li', []);
+  for (let i = 0; i < els.length && out.length < max; i += 1) {
+    const el = els[i];
+    const r = el.getBoundingClientRect();
+    if (r.width < 8 || r.height < 8) continue;
+    const cs = window.getComputedStyle(el);
+    if (cs.visibility === 'hidden' || cs.display === 'none') continue;
+    const text = norm(el.innerText || el.textContent);
+    if (!text || text.length > 14) continue;
+    if (out.indexOf(text) < 0) out.push(text);
+  }
+  return out;
+}
+
 function judgeLogin(state, cfg) {
   if (!state || state.excluded) return false;
   const check = cfg || {};
   if (check.urlIncludes && String(state.url || '').indexOf(check.urlIncludes) < 0) return false;
-  return !!(state.loggedIn || (state.hasFileInput && !(state.rejectHits || []).length));
+  const rejectHits = state.rejectHits || [];
+  // byUrl：没有可用的正向选择器时，只要没被重定向到登录页、也没有"请登录"文案就算已登录
+  if (check.byUrl && !rejectHits.length) return true;
+  return !!(state.loggedIn || (state.hasFileInput && !rejectHits.length));
 }
 
 /* ------------------------------------------------------------------ */
@@ -816,6 +840,7 @@ module.exports = {
   setInputValueScript: (text, clearFirst) => toScript(pageSetInputValue, text, clearFirst !== false),
   selectHitContentsScript: () => toScript(pageSelectHitContents),
   hitTextScript: () => toScript(pageHitText),
+  clickableTextsScript: (limit) => toScript(pageClickableTexts, limit || 20),
   clickHitScript: () => toScript(pageClickHit),
   uploadStateScript: (pendingTexts, doneSelectors, titleSelectors) =>
     toScript(pageUploadState, pendingTexts || [], doneSelectors || [], titleSelectors || []),

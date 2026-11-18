@@ -72,6 +72,8 @@ function validatePlatform(raw, file) {
       rejectTexts: asArray(raw.loginCheck && raw.loginCheck.rejectTexts),
       urlIncludes: (raw.loginCheck && raw.loginCheck.urlIncludes) || '',
       urlExcludes: (raw.loginCheck && raw.loginCheck.urlExcludes) || '',
+      // byUrl：没有正向选择器时（如视频号），只要没被重定向到登录页且没有"请登录"文案即视为已登录
+      byUrl: !!(raw.loginCheck && raw.loginCheck.byUrl),
       timeoutMs: Number((raw.loginCheck && raw.loginCheck.timeoutMs) || 600000),
     },
     video: {

@@ -12,6 +12,7 @@
     "selectors": [],
     "rejectTexts": ["扫码登录", "登录视频号助手", "微信扫码登录", "加载失败"],
     "urlExcludes": "/login",
+    "byUrl": true,
     "timeoutMs": 900000
   },
   "video": {
