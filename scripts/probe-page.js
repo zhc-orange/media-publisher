@@ -91,8 +91,29 @@ async function snapshot(win, label, outDir, steps) {
 }
 
 async function main() {
-  const outDir = path.join(app.getPath('userData'), 'probe');
-  fs.mkdirSync(outDir, { recursive: true });
+  // 输出目录：默认 userData/probe；受限环境（沙箱只允许写工作区）逐级回退
+  const os = require('node:os');
+  const candidates = [
+    path.join(app.getPath('userData'), 'probe'),
+    path.join(os.tmpdir(), 'mp-probe'),
+    path.join(__dirname, '..', '.probe-out'),
+  ];
+  let outDir = '';
+  for (const dir of candidates) {
+    try {
+      fs.mkdirSync(dir, { recursive: true });
+      outDir = dir;
+      break;
+    } catch (err) {
+      /* 换下一个 */
+    }
+  }
+  if (!outDir) {
+    console.error('无法创建任何输出目录');
+    app.exit(1);
+    return;
+  }
+  if (outDir !== candidates[0]) console.log(`输出目录改用 ${outDir}`);
   const report = { url: targetUrl, videoPath, steps: [] };
   const steps = report.steps;
 
