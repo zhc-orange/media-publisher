@@ -707,7 +707,11 @@ async function runPlatform(opts) {
 
   try {
     ctx.setStatus('opening', '正在打开创作中心…');
-    await navigate(ctx, platform.entry);
+    // 图文模式优先用平台单独配置的入口（例如视频号的图文列表页与视频投稿页不同）
+    const startUrl = opts.mode === 'image' && platform.image && platform.image.entry
+      ? platform.image.entry
+      : platform.entry;
+    await navigate(ctx, startUrl);
 
     ctx.setStatus('opening', '检查登录状态…');
     await ensureLogin(ctx);

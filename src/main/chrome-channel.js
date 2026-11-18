@@ -78,6 +78,7 @@ class ChromeTab {
     this.loadWaiter = null;
     this.destroyed = false;
     this.listeners = { 'did-navigate': [], 'did-finish-load': [], 'page-title-updated': [] };
+    this.dbgListeners = [];
 
     this.webContents = {
       executeJavaScript: (script) => this.evaluate(script),
@@ -93,6 +94,16 @@ class ChromeTab {
         attach: () => {},
         detach: () => {},
         sendCommand: (method, params) => this.channel.send(method, params || {}, this.sessionId),
+        // 对齐 Electron debugger.on('message', (event, method, params) => ...)：
+        // 引擎的文件选择框拦截依赖这个事件流
+        on: (event, cb) => {
+          if (event === 'message' && typeof cb === 'function') this.dbgListeners.push(cb);
+        },
+        removeListener: (event, cb) => {
+          if (event !== 'message') return;
+          const i = this.dbgListeners.indexOf(cb);
+          if (i >= 0) this.dbgListeners.splice(i, 1);
+        },
       },
       on: (event, cb) => {
         if (this.listeners[event]) this.listeners[event].push(cb);
@@ -123,6 +134,15 @@ class ChromeTab {
       this.loadWaiter = null;
       if (waiter) waiter();
       this.emit('did-finish-load', { url: this.currentUrl });
+    }
+
+    // 转发给 debugger.on('message') 的订阅者（文件选择框拦截等）
+    for (const cb of this.dbgListeners) {
+      try {
+        cb(null, method, params, this.sessionId);
+      } catch (err) {
+        /* ignore */
+      }
     }
   }
 
