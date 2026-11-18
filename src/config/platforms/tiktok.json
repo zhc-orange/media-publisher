@@ -37,6 +37,19 @@
                   "accept":  "video",
                   "timeoutMs":  240000
               },
+    "image":  {
+                  "entry":  "https://www.tiktok.com/tiktokstudio/upload?tab=photo",
+                  "openButtons":  [
+                                      "text=照片",
+                                      "text=Photo"
+                                  ],
+                  "input":  [
+                                "input[type=\"file\"][accept*=\"image/jpg\"]",
+                                "input[type=\"file\"][accept*=\"image\"]"
+                            ],
+                  "maxImages":  35,
+                  "maxFileMB":  30
+              },
     "title":  {
                   "selectors":  [
                                     "div[contenteditable=\"true\"]",

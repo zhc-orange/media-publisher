@@ -141,6 +141,11 @@ async function captureUiAndQuit() {
             // 最后停在图文模式，便于截图核对新版头部
             imgSeg.click();
             await sleep(200);
+            out.unsupportedCards = document.querySelectorAll('.platform-card.mode-unsupported').length;
+            out.unsupportedDisabled = Array.prototype.slice
+              .call(document.querySelectorAll('.platform-card.mode-unsupported .platform-check'))
+              .every((el) => el.disabled === true);
+            out.imageHintShown = !!document.querySelector('.platform-card.mode-unsupported .platform-note[data-orig]');
           }
           // 图片拖拽：拖入高亮 + 拖拽排序
           const dz = q('#image-drop');

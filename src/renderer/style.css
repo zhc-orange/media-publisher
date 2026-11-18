@@ -1449,6 +1449,21 @@ button {
   margin-left: auto;
 }
 
+/* 图文模式下不支持该模式的平台：置灰 + 说明行加标注 */
+.platform-card.mode-unsupported {
+  opacity: 0.5;
+}
+
+.platform-card.mode-unsupported .platform-main {
+  cursor: not-allowed;
+}
+
+/* 操作按钮不允许按字换行 */
+.row-actions > * {
+  flex: 0 0 auto;
+  white-space: nowrap;
+}
+
 /* 顶部一行：发布类型 + 提示 + 清空表单 */
 .card-head-inline {
   display: flex;

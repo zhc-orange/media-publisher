@@ -13,7 +13,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 
 function parseArgs(argv) {
-  const out = { url: '', click: '', upload: '', wait: 6000, port: 9341, keep: false };
+  const out = { url: '', click: '', upload: '', wait: 6000, port: 9341, keep: false, js: '' };
   for (let i = 0; i < argv.length; i += 1) {
     const a = argv[i];
     const next = () => {
@@ -26,6 +26,8 @@ function parseArgs(argv) {
     else if (a === '--wait') out.wait = Number(next());
     else if (a === '--port') out.port = Number(next());
     else if (a === '--keep') out.keep = true;
+    else if (a === '--js') out.js = next();
+    else if (a === '--jsfile') out.js = require('node:fs').readFileSync(next(), 'utf8');
   }
   return out;
 }
@@ -238,7 +240,18 @@ async function main() {
     }
   }
 
-  const dump = await cdp.send('Runtime.evaluate', { expression: DUMP, returnByValue: true });  const out = dump && dump.result ? dump.result.value : null;
+  const dump = await cdp.send('Runtime.evaluate', { expression: DUMP, returnByValue: true });
+  const out = dump && dump.result ? dump.result.value : null;
+
+  // 可选：执行任意表达式，结果并入输出（用于查 DOM 结构）
+  if (args.js && out) {
+    const extra = await cdp.send('Runtime.evaluate', {
+      expression: `(async function(){ ${args.js} })()`,
+      returnByValue: true,
+      awaitPromise: true,
+    });
+    out.js = extra && extra.result ? extra.result.value : null;
+  }
   const shot = await cdp.send('Page.captureScreenshot', { format: 'png' }).catch(() => null);
   if (shot) {
     const dir = path.join(process.env.TEMP || '.', 'media-publisher-probe');

@@ -1,4 +1,4 @@
-'use strict';
+﻿'use strict';
 
 /**
  * 渲染层国际化：中文 / English。
@@ -25,6 +25,8 @@
       'form.mode': '发布类型',
       'mode.video': '视频',
       'mode.image': '图文',
+      'mode.unsupported': '不支持图文',
+      'form.imageLimitNow': '最多 {n} 张（按已勾选平台里最小的算）',
       'form.images': '图片',
       'form.pickImages': '选择图片',
       'form.noImages': '尚未选择，可一次多选，也可直接把图片拖进来',
@@ -211,6 +213,8 @@
       'form.mode': 'Type',
       'mode.video': 'Video',
       'mode.image': 'Image post',
+      'mode.unsupported': 'No image post',
+      'form.imageLimitNow': 'Up to {n} (smallest of the selected)',
       'form.images': 'Images',
       'form.pickImages': 'Pick images',
       'form.noImages': 'Nothing selected yet — pick several, or drop images here',

@@ -609,7 +609,48 @@ function syncModeUI() {
   const imageField = $('#image-field');
   if (videoField) videoField.classList.toggle('hidden', isImage);
   if (imageField) imageField.classList.toggle('hidden', !isImage);
-  if (isImage) renderImages();
+
+  // 图文模式下标出不支持图文的平台，并自动取消勾选，避免点了才报错
+  for (const card of document.querySelectorAll('.platform-card')) {
+    const platform = state.platforms.find((p) => p.id === card.dataset.id);
+    if (!platform) continue;
+    const unsupported = isImage && !platform.supportsImage;
+    card.classList.toggle('mode-unsupported', unsupported);
+    const box = card.querySelector('.platform-check');
+    if (box) box.disabled = unsupported;
+    if (unsupported && state.checked.has(platform.id)) {
+      state.checked.delete(platform.id);
+      if (box) box.checked = false;
+      card.classList.remove('checked');
+    }
+    let hint = null;
+    if (unsupported) {
+      // 直接把提示并进平台说明行，避免新增块级元素挤压操作按钮
+      const noteEl = card.querySelector('.platform-note');
+      if (noteEl) {
+        if (noteEl.dataset.orig === undefined) noteEl.dataset.orig = noteEl.textContent;
+        noteEl.textContent = `${T('mode.unsupported')} · ${noteEl.dataset.orig}`;
+        hint = noteEl;
+      }
+    } else {
+      const noteEl = card.querySelector('.platform-note');
+      if (noteEl && noteEl.dataset.orig !== undefined) {
+        noteEl.textContent = noteEl.dataset.orig;
+        delete noteEl.dataset.orig;
+      }
+    }
+    void hint;
+  }
+
+  if (isImage) {
+    renderImages();
+    const limits = $('#image-limits');
+    if (limits) {
+      const caps = state.platforms.filter((p) => p.supportsImage && state.checked.has(p.id)).map((p) => p.maxImages);
+      limits.textContent = caps.length ? T('form.imageLimitNow', { n: Math.min(...caps) }) : '';
+    }
+  }
+  updateCounters();
 }
 
 function updateCounters() {

@@ -60,6 +60,8 @@ function registerIpc(ctx) {
       language: p.language,
       limits: p.limits,
       tagsMode: p.tags.mode,
+      supportsImage: !!p.image,
+      maxImages: p.image ? p.image.maxImages : 0,
     })),
   }));
 
