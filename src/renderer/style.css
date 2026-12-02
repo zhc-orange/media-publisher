@@ -1284,42 +1284,6 @@ button {
   }
 
 }
-/* ---------------- 英文文案（可折叠，默认收起） ---------------- */
-.en-block {
-  border: 0.5px solid var(--border-l2);
-  border-radius: 10px;
-  padding: 10px 12px;
-  background: var(--bg-l2, transparent);
-}
-
-.en-summary {
-  display: flex;
-  align-items: baseline;
-  gap: 10px;
-  cursor: pointer;
-  user-select: none;
-  list-style: none;
-}
-
-.en-summary::-webkit-details-marker {
-  display: none;
-}
-
-.en-summary::before {
-  content: "▸";
-  font-size: 11px;
-  color: var(--label-tertiary);
-  transition: transform 0.15s ease;
-}
-
-.en-block[open] .en-summary::before {
-  content: "▾";
-}
-
-.en-body {
-  padding-top: 10px;
-}
-
 /* ---------------- 图文模式：朋友圈式缩略图九宫格 ---------------- */
 .image-drop {
   margin-top: 10px;

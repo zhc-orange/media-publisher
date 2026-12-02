@@ -6,55 +6,48 @@ const assert = require('node:assert/strict');
 const Runner = require('../src/main/runner');
 const { resolveCopy } = Runner;
 
-const en = { id: 'youtube', language: 'en' };
-const zh = { id: 'bilibili', language: 'zh' };
+const youtube = { id: 'youtube' };
+const tiktok = { id: 'tiktok' };
+const bilibili = { id: 'bilibili' };
 
 const task = {
   title: '室内攀岩',
   description: '中文简介',
   tags: ['室内攀岩'],
+  // 历史任务里可能残留的英文字段，必须被完全忽略
   titleEn: 'Indoor Climbing',
   descriptionEn: 'English description',
   tagsEn: ['climbing', 'bouldering'],
 };
 
-test('英文优先平台使用英文文案', () => {
-  const c = resolveCopy(task, en);
-  assert.equal(c.title, 'Indoor Climbing');
-  assert.equal(c.desc, 'English description');
-  assert.deepEqual(c.tags, ['climbing', 'bouldering']);
-  assert.equal(c.usedLanguage, 'en');
-  assert.deepEqual(c.fallbackFields, []);
+test('所有平台统一使用中文文案（YouTube / TikTok 不再优先英文）', () => {
+  for (const platform of [youtube, tiktok, bilibili]) {
+    const c = resolveCopy(task, platform);
+    assert.equal(c.title, '室内攀岩', `${platform.id} 标题应为中文`);
+    assert.equal(c.desc, '中文简介', `${platform.id} 正文应为中文`);
+    assert.deepEqual(c.tags, ['室内攀岩'], `${platform.id} 话题应为中文`);
+  }
 });
 
-test('中文平台忽略英文，即使填了英文', () => {
-  const c = resolveCopy(task, zh);
-  assert.equal(c.title, '室内攀岩');
-  assert.equal(c.desc, '中文简介');
-  assert.deepEqual(c.tags, ['室内攀岩']);
-  assert.equal(c.usedLanguage, 'zh');
+test('不再返回 language 相关字段', () => {
+  const c = resolveCopy(task, youtube);
+  assert.equal(c.usedLanguage, undefined);
+  assert.equal(c.fallbackFields, undefined);
+  assert.deepEqual(Object.keys(c).sort(), ['desc', 'tags', 'title']);
 });
 
-test('英文缺失时逐字段回落中文，而不是整条留空', () => {
-  const partial = { ...task, titleEn: '', descriptionEn: 'Only desc in English', tagsEn: [] };
-  const c = resolveCopy(partial, en);
-  assert.equal(c.title, '室内攀岩', '标题回落中文');
-  assert.equal(c.desc, 'Only desc in English', '有英文的字段用英文');
-  assert.deepEqual(c.tags, ['室内攀岩'], '话题回落中文');
-  assert.equal(c.usedLanguage, 'en');
-  assert.deepEqual(c.fallbackFields.sort(), ['tags', 'title'].sort());
-});
-
-test('完全没填英文时，英文平台也回落到中文', () => {
-  const noEn = { title: '标题', description: '简介', tags: ['a'] };
-  const c = resolveCopy(noEn, en);
+test('只有中文文案时行为不变', () => {
+  const onlyZh = { title: '标题', description: '简介', tags: ['a'] };
+  const c = resolveCopy(onlyZh, youtube);
   assert.equal(c.title, '标题');
   assert.equal(c.desc, '简介');
   assert.deepEqual(c.tags, ['a']);
-  assert.equal(c.usedLanguage, 'zh');
 });
 
-test('英文话题支持逗号分隔字符串', () => {
-  const c = resolveCopy({ ...task, tagsEn: 'climbing, bouldering，抱石' }, en);
-  assert.deepEqual(c.tags, ['climbing', 'bouldering', '抱石']);
+test('英文字段缺失也不影响中文文案', () => {
+  const noEn = { title: '标题', description: '简介', tags: ['a'] };
+  const c = resolveCopy(noEn, tiktok);
+  assert.equal(c.title, '标题');
+  assert.equal(c.desc, '简介');
+  assert.deepEqual(c.tags, ['a']);
 });

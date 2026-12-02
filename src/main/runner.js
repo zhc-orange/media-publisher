@@ -12,44 +12,15 @@ const { prepareForPlatform, checkVideo } = require('./limits');
 const diagnostics = require('./diagnostics');
 const TaskLogger = require('./logger');
 
-const splitTags = (value) => {
-  if (Array.isArray(value)) return value.map((t) => String(t || '').trim()).filter(Boolean);
-  return String(value == null ? '' : value)
-    .split(/[\s,，、;；]+/)
-    .map((t) => t.trim())
-    .filter(Boolean);
-};
-
 /**
- * 按平台语言偏好选择文案。
- * 只有配置了 language: 'en' 的平台（YouTube / TikTok）才优先用英文；
- * 英文缺失时逐字段回落中文，绝不因为缺英文就发空白。
+ * 所有平台统一使用表单里的标题 / 正文 / 话题。
+ * （YouTube / TikTok 曾单独优先英文文案，该逻辑已下线。）
  */
-function resolveCopy(task, platform) {
-  const wantEn = platform && platform.language === 'en';
-  const titleEn = String(task.titleEn || '').trim();
-  // 界面发的是 descriptionEn；兼容 descEn 旧写法
-  const descEn = String(task.descriptionEn || task.descEn || '').trim();
-  const tagsEn = splitTags(task.tagsEn);
-  const useEn = wantEn && !!(titleEn || descEn || tagsEn.length);
-
-  const title = useEn && titleEn ? titleEn : task.title;
-  const desc = useEn && descEn ? descEn : task.description;
-  const tags = useEn && tagsEn.length ? tagsEn : task.tags;
-
+function resolveCopy(task) {
   return {
-    title,
-    desc,
-    tags,
-    // 记录实际用到的语言，界面上可以标出来
-    usedLanguage: useEn ? 'en' : 'zh',
-    fallbackFields: useEn
-      ? [
-          !titleEn ? 'title' : '',
-          !descEn ? 'desc' : '',
-          !tagsEn.length ? 'tags' : '',
-        ].filter(Boolean)
-      : [],
+    title: task.title,
+    desc: task.description,
+    tags: task.tags,
   };
 }
 
@@ -262,7 +233,7 @@ class Runner extends EventEmitter {
       }
     }
 
-    const copy = resolveCopy(task, platform);
+    const copy = resolveCopy(task);
     const prepared = prepareForPlatform(
       { ...task, title: copy.title, description: copy.desc, tags: copy.tags },
       platform,
@@ -307,8 +278,6 @@ class Runner extends EventEmitter {
         warnings: res.warnings,
         tags: res && res.tags ? res.tags : null,
         missingTags,
-        usedLanguage: copy.usedLanguage,
-        fallbackFields: copy.fallbackFields,
         elapsedMs: Date.now() - startedAt,
       };
     } catch (err) {

@@ -1,5 +1,13 @@
 # Changelog
 
+## [Unreleased] — 2026-12-03
+
+### 变更：下线「YouTube / TikTok 英文文案优先」
+- 移除表单里的「英文文案」区（英文标题 / 正文 / 标签），以及草稿中对应的 `titleEn` / `descriptionEn` / `tagsEn`。
+- 平台配置不再支持 `language` 字段；`resolveCopy` 统一返回表单里的中文标题 / 正文 / 话题。
+- 任务结果不再返回 `usedLanguage` / `fallbackFields`。
+- 影响：YouTube、TikTok 原先"有英文用英文、缺字段回落中文"的行为取消，现在与其他平台一致，直接用中文文案。
+
 ## [Unreleased] — 2026-11-18
 
 ### 新增：图文发布模式（引擎部分）
