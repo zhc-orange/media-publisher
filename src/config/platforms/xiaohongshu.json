@@ -1,7 +1,7 @@
 {
     "id":  "xiaohongshu",
     "name":  "小红书",
-    "order":  4,
+    "order":  2,
     "entry":  "https://creator.xiaohongshu.com/publish/publish?source=official",
     "note":  "需登录小红书创作服务平台",
     "limits":  {

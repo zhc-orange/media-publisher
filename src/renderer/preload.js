@@ -55,6 +55,7 @@ contextBridge.exposeInMainWorld('api', {
   checkLogin: (platformId) => invoke('login:check', platformId),
   logoutPlatform: (platformId) => invoke('login:logout', platformId),
   scanPage: (platformId) => invoke('page:scan', platformId),
+  scanAllPages: () => invoke('page:scan-all'),
   history: () => invoke('history:list'),
   clearHistory: () => invoke('history:clear'),
   getSettings: () => invoke('settings:get'),

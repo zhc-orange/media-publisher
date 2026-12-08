@@ -1,7 +1,7 @@
 {
     "id":  "kuaishou",
     "name":  "快手",
-    "order":  2,
+    "order":  5,
     "entry":  "https://cp.kuaishou.com/article/publish/video",
     "note":  "需登录快手创作者服务平台",
     "limits":  {

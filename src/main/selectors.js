@@ -748,7 +748,7 @@ function pageRemoveChip(chipText) {
 /* 比 text= 更严格：要求 innerText 完全相等，且滚动后在视口内，          */
 /* 避免点到屏幕外或层级错误的元素。                                     */
 /* ------------------------------------------------------------------ */
-function pagePickByText(exactText) {
+function pagePickByText(exactText, skipRects) {
   const norm = (s) => String(s == null ? '' : s).replace(/\s+/g, ' ').trim();
   const target = norm(exactText);
   if (!target) return { ok: false };
@@ -759,7 +759,22 @@ function pagePickByText(exactText) {
     const cs = window.getComputedStyle(el);
     return cs.visibility !== 'hidden' && cs.display !== 'none' && Number(cs.opacity) !== 0;
   };
+  // 是否"真的能点"：原生可交互标签，或带 role，或样式上像可点击（cursor:pointer）
+  const interactivity = (el) => {
+    const tag = el.tagName.toLowerCase();
+    if (tag === 'button' || tag === 'a' || tag === 'label' || tag === 'input' || tag === 'li') return 2;
+    const role = String(el.getAttribute('role') || '').toLowerCase();
+    if (role === 'tab' || role === 'button' || role === 'menuitem' || role === 'option') return 2;
+    try {
+      if (window.getComputedStyle(el).cursor === 'pointer') return 1;
+    } catch (e) {
+      /* ignore */
+    }
+    return 0;
+  };
+
   const scope = window.__dshAll(document, 'button,a,[role="button"],[role="tab"],li,div,span,p', []);
+  const skipped = skipRects || [];
   let best = null;
   for (let i = 0; i < scope.length; i += 1) {
     const el = scope[i];
@@ -774,8 +789,18 @@ function pagePickByText(exactText) {
     const cx = r.left + r.width / 2;
     const cy = r.top + r.height / 2;
     if (cx < 1 || cy < 1 || cx > window.innerWidth - 1 || cy > window.innerHeight - 1) continue;
-    const score = r.width * r.height;
-    if (!best || score < best.score) {
+    // 上一轮已经点过并失败的位置，换下一个候选
+    let redo = false;
+    for (let k = 0; k < skipped.length; k += 1) {
+      const s = skipped[k] || {};
+      if (Math.abs(Number(s.x) - cx) < 3 && Math.abs(Number(s.y) - cy) < 3) redo = true;
+    }
+    if (redo) continue;
+
+    const rank = interactivity(el);
+    // 排序：先看"能不能点"（权重最高），再看面积小的（更可能是真正的控件而不是外层容器）
+    const score = rank * 1000000 - r.width * r.height;
+    if (!best || score > best.score) {
       best = {
         ok: true,
         x: cx,
@@ -783,11 +808,61 @@ function pagePickByText(exactText) {
         w: r.width,
         h: r.height,
         tag: el.tagName.toLowerCase(),
+        role: String(el.getAttribute('role') || ''),
+        interactive: rank,
         score: score,
       };
     }
   }
   return best || { ok: false };
+}
+
+/* ------------------------------------------------------------------ */
+/* 页面内：判断"图文入口"到底有没有切换成功                              */
+/* 这些平台切 tab 不改 URL，只能看 DOM：出现接受图片的 file input，     */
+/* 或者目标 tab 变成选中态。                                            */
+/* ------------------------------------------------------------------ */
+function pageImageEntryState(exactText) {
+  const norm = (s) => String(s == null ? '' : s).replace(/\s+/g, ' ').trim();
+  const target = norm(exactText || '');
+
+  // 1) 有没有一个"接受图片"的文件输入框
+  let imageInput = false;
+  let anyInput = false;
+  const inputs = window.__dshAll(document, 'input[type="file"]', []);
+  for (let i = 0; i < inputs.length; i += 1) {
+    const accept = String(inputs[i].getAttribute('accept') || '').toLowerCase();
+    anyInput = true;
+    // 明确只收视频的框不算；空的 accept 保守地当作"还没切过去"
+    if (!accept) continue;
+    if (/image|\.png|\.jpe?g|\.webp|\.bmp|\.gif/.test(accept) && !/^video\//.test(accept)) imageInput = true;
+  }
+
+  // 2) 目标 tab 是否处于选中态
+  let selected = false;
+  let foundTab = false;
+  if (target) {
+    const tabs = window.__dshAll(document, '[role="tab"],button,a,li,div,span', []);
+    for (let i = 0; i < tabs.length; i += 1) {
+      const el = tabs[i];
+      if (norm(el.innerText || el.textContent) !== target) continue;
+      foundTab = true;
+      const aria = String(el.getAttribute('aria-selected') || '').toLowerCase();
+      const cls = String(el.className || '').toLowerCase();
+      if (aria === 'true' || /active|selected|current|checked/.test(cls)) {
+        selected = true;
+        break;
+      }
+    }
+  }
+
+  return {
+    imageInput: imageInput,
+    anyInput: anyInput,
+    selected: selected,
+    foundTab: foundTab,
+    switched: imageInput || selected,
+  };
 }
 
 /* ------------------------------------------------------------------ */
@@ -853,7 +928,8 @@ module.exports = {
   clickByTextScript: (texts) => toScript(pageClickByText, texts || []),
   tagChipsScript: (inputSelectors) => toScript(pageTagChips, inputSelectors || []),
   removeChipScript: (chipText) => toScript(pageRemoveChip, String(chipText || '')),
-  pickByTextScript: (text) => toScript(pagePickByText, String(text || '')),
+  pickByTextScript: (text, skipRects) => toScript(pagePickByText, String(text || ''), skipRects || []),
+  imageEntryStateScript: (text) => toScript(pageImageEntryState, String(text || '')),
   visibleTextScript: (texts) => toScript(pageVisibleTextExists, texts || []),
   pageFind,
 };

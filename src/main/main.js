@@ -115,6 +115,16 @@ async function captureUiAndQuit() {
           out.enSectionRemoved = !q('#field-en') &&
             !['#input-title-en', '#input-desc-en', '#input-tags-en'].some((s) => !!q(s));
 
+          // 平台卡片只保留「打开 / 重试 / 退出」；扫描挪到设置页
+          const actionLabels = Array.prototype.slice
+            .call(document.querySelectorAll('.platform-card .row-actions .link-btn'))
+            .map((el) => (el.textContent || '').trim());
+          out.platformActions = Array.from(new Set(actionLabels));
+          out.noCheckButton = actionLabels.indexOf('检测') < 0 && actionLabels.indexOf('Check') < 0;
+          out.noScanButton = actionLabels.indexOf('扫描') < 0 && actionLabels.indexOf('Scan') < 0;
+          out.noRefreshButton = actionLabels.indexOf('刷新') < 0 && actionLabels.indexOf('Reload') < 0;
+          out.settingsScanAllExists = !!q('#btn-scan-all');
+
           // 视频 / 图文 模式切换
           const imgSeg = q('#mode-seg .seg[data-mode="image"]');
           if (imgSeg) {
@@ -135,6 +145,22 @@ async function captureUiAndQuit() {
               .call(document.querySelectorAll('.platform-card.mode-unsupported .platform-check'))
               .every((el) => el.disabled === true);
             out.imageHintShown = !!document.querySelector('.platform-card.mode-unsupported .platform-note[data-orig]');
+            // 图文模式：不支持图文的平台必须排在列表末尾
+            out.imageOrderIds = Array.prototype.slice
+              .call(document.querySelectorAll('.platform-card'))
+              .map((el) => el.dataset.id);
+            out.imageUnsupportedAtEnd = (function (ids) {
+              const support = {};
+              Array.prototype.slice.call(document.querySelectorAll('.platform-card')).forEach(function (el) {
+                support[el.dataset.id] = !el.classList.contains('mode-unsupported');
+              });
+              var seenUnsupported = false;
+              for (var i = 0; i < ids.length; i += 1) {
+                if (!support[ids[i]]) seenUnsupported = true;
+                else if (seenUnsupported) return false;
+              }
+              return true;
+            })(out.imageOrderIds);
           }
           // 图片拖拽：拖入高亮 + 拖拽排序
           const dz = q('#image-drop');
@@ -148,24 +174,110 @@ async function captureUiAndQuit() {
           }
           if (window.__mpDebug) {
             const testImage = ${JSON.stringify(process.env.MP_TEST_IMAGE || '')};
-            window.__mpDebug.setImages(
-              testImage ? [testImage, testImage, testImage] : ['C:/tmp/a.png', 'C:/tmp/b.png', 'C:/tmp/c.png']
-            );
+            // 用 4 张唯一路径的假图，验证「1 拖到 4 后面」必须得到 2,3,4,1
+            window.__mpDebug.setImages(['C:/tmp/1.png', 'C:/tmp/2.png', 'C:/tmp/3.png', 'C:/tmp/4.png']);
             await sleep(700);
             const tiles = Array.prototype.slice.call(document.querySelectorAll('.image-tile:not(.image-add)'));
             out.imageItemCount = tiles.length;
             out.imageItemsDraggable = tiles.every((el) => el.draggable === true);
-            out.imageThumbLoaded = tiles.length > 0 && tiles.every((el) => {
+            out.imageThumbLoaded = !!testImage && tiles.length > 0 && tiles.every((el) => {
               const img = el.querySelector('img');
               return !!img && img.complete && img.naturalWidth > 0;
             });
-            if (tiles.length === 3) {
+
+            const names = () => window.__mpDebug.getImages().map((p) => p.split('/').pop());
+            // 拖拽过程中 state 还没回写，真实顺序要看 DOM
+            const domNames = () => Array.prototype.slice
+              .call(document.querySelectorAll('#image-list .image-tile:not(.image-add)'))
+              .map((el) => (el.dataset.path || '').split('/').pop());
+            out.imageOrderInitial = names();
+
+            // 现在的实现按指针坐标定位，所以自检也必须按坐标派发，
+            // 直接对目标元素派发 dragover 不再能代表真实拖拽。
+            const centerOf = (el) => {
+              const r = el.getBoundingClientRect();
+              return { x: r.left + r.width / 2, y: r.top + r.height / 2 };
+            };
+            const dragOverAt = (el, dt) => {
+              const c = centerOf(el);
+              el.dispatchEvent(new DragEvent('dragover', {
+                bubbles: true, cancelable: true, dataTransfer: dt, clientX: c.x, clientY: c.y,
+              }));
+            };
+
+            // 场景 A：把第 1 张拖到第 4 张上，期望 2,3,4,1
+            if (tiles.length === 4) {
               const dt = new DataTransfer();
               tiles[0].dispatchEvent(new DragEvent('dragstart', { bubbles: true, dataTransfer: dt }));
-              tiles[2].dispatchEvent(new DragEvent('dragover', { bubbles: true, cancelable: true, dataTransfer: dt }));
-              tiles[2].dispatchEvent(new DragEvent('drop', { bubbles: true, cancelable: true, dataTransfer: dt }));
+              dragOverAt(tiles[3], dt);
+              out.imageOrderDuringDrag = domNames();
+              // 幂等性：同一位置反复触发 dragover，顺序必须保持不变（之前会来回抖）
+              const snap = domNames().join(',');
+              for (let i = 0; i < 6; i += 1) {
+                dragOverAt(tiles[3], dt);
+                await sleep(30);
+              }
+              out.imageOrderStableOnRepeat = domNames().join(',') === snap;
+              out.imageDragNoJitter = domNames();
+              tiles[3].dispatchEvent(new DragEvent('drop', { bubbles: true, cancelable: true, dataTransfer: dt }));
+              await sleep(250);
+              out.imageOrderMoveFirstToLast = names();
+
+              // 场景 B：再把最后一张拖回最前面，期望 1,2,3,4
+              const tiles2 = Array.prototype.slice.call(document.querySelectorAll('.image-tile:not(.image-add)'));
+              const dt2 = new DataTransfer();
+              tiles2[3].dispatchEvent(new DragEvent('dragstart', { bubbles: true, dataTransfer: dt2 }));
+              dragOverAt(tiles2[0], dt2);
+              tiles2[0].dispatchEvent(new DragEvent('drop', { bubbles: true, cancelable: true, dataTransfer: dt2 }));
+              await sleep(250);
+              out.imageOrderMoveLastToFirst = names();
+            }
+
+            // 场景 C：第 2 张拖到第 3 张上，期望 1,3,2,4
+            const tiles3 = Array.prototype.slice.call(document.querySelectorAll('.image-tile:not(.image-add)'));
+            if (tiles3.length === 4) {
+              const dt3 = new DataTransfer();
+              tiles3[1].dispatchEvent(new DragEvent('dragstart', { bubbles: true, dataTransfer: dt3 }));
+              dragOverAt(tiles3[2], dt3);
+              tiles3[2].dispatchEvent(new DragEvent('drop', { bubbles: true, cancelable: true, dataTransfer: dt3 }));
+              await sleep(250);
+              out.imageOrderMiddleSwap = names();
+            }
+
+            // 落手不应该重建 DOM：drop 前后必须是同一批元素对象（位置可以变）
+            const tiles5 = Array.prototype.slice.call(document.querySelectorAll('.image-tile:not(.image-add)'));
+            if (tiles5.length === 4) {
+              const beforeSet = new Set(tiles5);
+              const dt5 = new DataTransfer();
+              tiles5[0].dispatchEvent(new DragEvent('dragstart', { bubbles: true, dataTransfer: dt5 }));
+              dragOverAt(tiles5[3], dt5);
+              tiles5[3].dispatchEvent(new DragEvent('drop', { bubbles: true, cancelable: true, dataTransfer: dt5 }));
+              await sleep(120);
+              const afterTiles = Array.prototype.slice.call(document.querySelectorAll('.image-tile:not(.image-add)'));
+              // 若 drop 里调用了 renderImages，元素会被整体替换，这里就会是 false
+              out.imageDropKeepsDom = afterTiles.length === 4 && afterTiles.every((el) => beforeSet.has(el));
+            }
+
+            // 动画存在性：拖拽经过时格子应有位移/过渡
+            const tiles4 = Array.prototype.slice.call(document.querySelectorAll('.image-tile:not(.image-add)'));
+            if (tiles4.length === 4) {
+              const dt4 = new DataTransfer();
+              tiles4[0].dispatchEvent(new DragEvent('dragstart', { bubbles: true, dataTransfer: dt4 }));
+              const beforeRects = tiles4.map((el) => el.getBoundingClientRect().toJSON());
+              dragOverAt(tiles4[3], dt4);
+              await sleep(80);
+              const afterRects = Array.prototype.slice
+                .call(document.querySelectorAll('.image-tile:not(.image-add)'))
+                .map((el) => el.getBoundingClientRect().toJSON());
+              out.imageDragReordered = afterRects.some((r, i) => {
+                const b = beforeRects[i];
+                return b && (Math.abs(r.left - b.left) > 1 || Math.abs(r.top - b.top) > 1);
+              });
+              out.imageDragTransition = Array.prototype.slice
+                .call(document.querySelectorAll('.image-tile:not(.image-add)'))
+                .some((el) => (el.style.transition || '').indexOf('transform') >= 0);
+              tiles4[3].dispatchEvent(new DragEvent('drop', { bubbles: true, cancelable: true, dataTransfer: dt4 }));
               await sleep(150);
-              out.imageOrderAfterDrag = window.__mpDebug.getImages().map((p) => p.split('/').pop());
             }
 
             // 图文模式启动校验：不应该再报「请先选择视频文件」
@@ -402,7 +514,10 @@ app.whenReady().then(() => {
 });
 
 app.on('window-all-closed', () => {
-  if (tabs) tabs.closeAll();
+  if (tabs) {
+    tabs.dispose();
+    tabs.closeAll();
+  }
   app.quit();
 });
 

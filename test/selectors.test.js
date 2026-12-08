@@ -51,3 +51,26 @@ test('含中文与换行的文本能被安全序列化', () => {
   assert.equal(typeof fn, 'function');
   assert.ok(script.includes('第一行'));
 });
+
+test('图文入口判定脚本语法合法且带上待判定文案', () => {
+  const script = selectors.imageEntryStateScript('上传图文');
+  assert.ok(script.startsWith('('));
+  assert.ok(script.includes('上传图文'));
+  // eslint-disable-next-line no-new-func
+  assert.equal(typeof new Function(`return ${script}`), 'function');
+});
+
+test('按文本点击脚本支持跳过已点过的坐标', () => {
+  const script = selectors.pickByTextScript('上传图文', [{ x: 120, y: 340 }]);
+  assert.ok(script.includes('上传图文'));
+  assert.ok(script.includes('120'));
+  assert.ok(script.includes('340'));
+  // eslint-disable-next-line no-new-func
+  assert.equal(typeof new Function(`return ${script}`), 'function');
+});
+
+test('按文本点击不传跳过列表时也能正常求值', () => {
+  const script = selectors.pickByTextScript('发布图文');
+  // eslint-disable-next-line no-new-func
+  assert.equal(typeof new Function(`return ${script}`), 'function');
+});

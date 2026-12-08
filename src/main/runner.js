@@ -12,6 +12,8 @@ const { prepareForPlatform, checkVideo } = require('./limits');
 const diagnostics = require('./diagnostics');
 const TaskLogger = require('./logger');
 
+const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+
 /**
  * 所有平台统一使用表单里的标题 / 正文 / 话题。
  * （YouTube / TikTok 曾单独优先英文文案，该逻辑已下线。）
@@ -80,6 +82,16 @@ class Runner extends EventEmitter {
     let state = 'done';
 
     try {
+      // 每次任务开始先关掉所有旧页面，重新打开。
+      // 起因：上一次录完表单后，平台页面会残留"已填好"的状态（抖音停在图文编辑页、
+      // 视频号停在编辑页且 file input 已有文件），再次录入时这些残留会让"打开创作中心"
+      // 变成 no-op，接着按旧状态判断入口，就会误报"找不到图文入口"。
+      // 关掉重开能保证每次都从一个确定的干净页面开始。
+      if (typeof this.tabs.closeAllAndWait === 'function') {
+        await this.tabs.closeAllAndWait();
+        await sleep(600);
+      }
+
       // 先把所有选中平台的标签页建出来；单个平台建页失败只记该平台失败，不能卡死整个任务
       for (const platform of platforms) {
         try {

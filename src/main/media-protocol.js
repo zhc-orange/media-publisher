@@ -77,9 +77,11 @@ function registerMediaProtocol() {
       const url = new URL(request.url);
       const host = url.hostname;
       let filePath = '';
-      if (host === 'video') filePath = mediaStore.get('video');
+      // 图片优先按路径取（缩略图 URL 用它做稳定键），同时保留 ?i= 序号写法兼容旧逻辑
+      if (host === 'image') {
+        filePath = mediaStore.getImageByPath(url.searchParams.get('p')) || mediaStore.getImage(url.searchParams.get('i'));
+      } else if (host === 'video') filePath = mediaStore.get('video');
       else if (host === 'cover') filePath = mediaStore.get('cover');
-      else if (host === 'image') filePath = mediaStore.getImage(url.searchParams.get('i'));
       else return new Response('not found', { status: 404 });
       if (!filePath || !fs.existsSync(filePath)) return new Response('not found', { status: 404 });
       const stat = fs.statSync(filePath);

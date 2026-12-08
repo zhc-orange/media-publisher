@@ -36,4 +36,15 @@ function getImage(index) {
   return state.images[i];
 }
 
-module.exports = { set, get, setImages, getImage, state };
+/**
+ * 按路径取图片。
+ * 渲染层用路径作为缩略图 URL 的稳定键（顺序变化时 URL 不变，可直接复用位图），
+ * 这里只允许返回已登记过的路径，避免变成任意文件读取。
+ */
+function getImageByPath(filePath) {
+  const p = String(filePath || '');
+  if (!p) return '';
+  return state.images.indexOf(p) >= 0 ? p : '';
+}
+
+module.exports = { set, get, setImages, getImage, getImageByPath, state };

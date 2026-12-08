@@ -1,7 +1,7 @@
 {
     "id":  "youtube",
     "name":  "YouTube",
-    "order":  5,
+    "order":  6,
     "entry":  "https://studio.youtube.com",
     "uploadEntry":  "https://studio.youtube.com/channel/{channelId}/videos/upload?d=ud",
     "engine":  "chrome",

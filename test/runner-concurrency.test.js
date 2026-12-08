@@ -15,6 +15,7 @@ function makeRunner(settings) {
     show: () => {},
     hide: () => {},
     setStatus: () => {},
+    closeAllAndWait: () => { tabs.closedAll = (tabs.closedAll || 0) + 1; },
   };
   const runner = new Runner({
     tabs,
@@ -22,7 +23,7 @@ function makeRunner(settings) {
     getSettings: () => settings,
   });
   runner.appendHistory = () => {};
-  return { runner, dir };
+  return { runner, dir, tabs };
 }
 
 test('runTask 按并发数调度平台', async () => {
@@ -71,5 +72,17 @@ test('取消后不再启动新平台', async () => {
   assert.deepEqual(started, ['douyin']);
   assert.equal(res.state, 'cancelled');
   assert.equal(res.results.kuaishou.status, 'skipped');
+  fs.rmSync(dir, { recursive: true, force: true });
+});
+
+test('每次任务开始都先关闭旧页面，保证从干净状态重开', async () => {
+  const { runner, dir, tabs } = makeRunner({ concurrency: 2 });
+  runner.runOne = async () => ({ status: 'filled', message: 'ok' });
+  await runner.runTask({ id: 't4', platforms: ['douyin', 'wechat'], videoPath: 'x', title: 't' });
+  // 上一次录完表单的页面状态不能带进下一次，否则会误判"找不到图文入口"
+  assert.equal(tabs.closedAll, 1);
+
+  await runner.runTask({ id: 't5', platforms: ['douyin'], videoPath: 'x', title: 't' });
+  assert.equal(tabs.closedAll, 2, '每跑一次任务都应重置一次页面');
   fs.rmSync(dir, { recursive: true, force: true });
 });

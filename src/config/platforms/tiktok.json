@@ -1,7 +1,7 @@
 {
     "id":  "tiktok",
     "name":  "TikTok",
-    "order":  6,
+    "order":  7,
     "entry":  "https://www.tiktok.com/tiktokstudio/upload?from=upload",
     "engine":  "chrome",
     "note":  "独立 Chrome 窗口 · 登录一次长期有效",

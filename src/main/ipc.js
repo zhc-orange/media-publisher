@@ -329,6 +329,42 @@ function registerIpc(ctx) {
     };
   });
 
+  // 开发者选项：一次性扫描全部平台，输出一份汇总报告（设置页触发）
+  handle('page:scan-all', async () => {
+    if (runner.isRunning) throw new Error('任务执行中，暂时不能扫描页面');
+    const platforms = loadPlatforms();
+    const results = [];
+    const collectedAt = new Date().toISOString();
+    for (const platform of platforms) {
+      const item = { id: platform.id, name: platform.name, ok: false, error: '', file: '', url: '', fields: 0, buttons: 0, fileInputs: 0 };
+      try {
+        const entry = await tabs.ensure(platform);
+        // 不切前台，避免扫描时反复抢焦点
+        const data = await diagnostics.collect(entry.view, { platformId: platform.id, platformName: platform.name, step: 'manual-all' });
+        const file = diagnostics.save(dirs.diagnostics, `scan-all-${platform.id}-${Date.now()}`, data);
+        const page = data.page || {};
+        item.ok = true;
+        item.file = file;
+        item.url = page.url || '';
+        item.fields = Array.isArray(page.fields) ? page.fields.length : 0;
+        item.buttons = Array.isArray(page.buttons) ? page.buttons.length : 0;
+        item.fileInputs = page.fileInputCount || 0;
+      } catch (err) {
+        item.error = err.message || String(err);
+      }
+      results.push(item);
+    }
+    const summary = {
+      scannedAt: collectedAt,
+      total: results.length,
+      ok: results.filter((r) => r.ok).length,
+      failed: results.filter((r) => !r.ok).length,
+      platforms: results,
+    };
+    const summaryFile = diagnostics.save(dirs.diagnostics, `scan-all-${Date.now()}`, summary);
+    return { file: summaryFile, results, total: summary.total, ok: summary.ok, failed: summary.failed };
+  });
+
   handle('history:list', () => {
     try {
       const raw = JSON.parse(fs.readFileSync(dirs.tasksFile, 'utf8'));

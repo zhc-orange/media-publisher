@@ -1,7 +1,7 @@
 {
     "id":  "douyin",
     "name":  "抖音",
-    "order":  1,
+    "order":  3,
     "entry":  "https://creator.douyin.com/creator-micro/content/upload",
     "note":  "需登录创作者中心",
     "limits":  {

@@ -105,6 +105,7 @@ function validatePlatform(raw, file) {
           openButtons: asArray(raw.image.openButtons),
           input: asArray(raw.image.input),
           uploadButton: String(raw.image.uploadButton || ''),
+          uploadButtonFallbacks: asArray(raw.image.uploadButtonFallbacks),
           maxImages: Number((raw.image && raw.image.maxImages) || 9),
           maxFileMB: Number((raw.image && raw.image.maxFileMB) || 32),
         }

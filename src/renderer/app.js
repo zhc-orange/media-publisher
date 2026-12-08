@@ -423,8 +423,105 @@ window.__mpDebug = {
   clearForm: () => resetForm({ skipConfirm: true }),
 };
 
-// 拖拽排序：记录当前拖起的是第几张
-let imageDragIndex = -1;
+// 拖拽排序：直接持有被拖动的 DOM 元素，避免用会失效的索引
+let imageDragEl = null;
+
+/**
+ * FLIP：先记录位置 → 改布局 → 反向位移 → 过渡归零。
+ * 微信朋友圈那种"其余图片平滑让位"的效果就是靠它。
+ */
+function flipImageTiles(mutate) {
+  const wrap = $('#image-list');
+  if (!wrap) {
+    mutate();
+    return;
+  }
+  const tiles = Array.from(wrap.querySelectorAll('.image-tile:not(.image-add)'));
+  const before = new Map();
+  for (const el of tiles) before.set(el, el.getBoundingClientRect());
+
+  mutate();
+
+  const afterTiles = Array.from(wrap.querySelectorAll('.image-tile:not(.image-add)'));
+  for (const el of afterTiles) {
+    // 被拖起的那张有自己的放大/缩放手感，FLIP 的 translate 会把它覆盖掉
+    if (el === imageDragEl) continue;
+    const prev = before.get(el);
+    if (!prev) continue;
+    const next = el.getBoundingClientRect();
+    const dx = prev.left - next.left;
+    const dy = prev.top - next.top;
+    if (!dx && !dy) continue;
+    el.style.transition = 'none';
+    el.style.transform = `translate(${dx}px, ${dy}px)`;
+    void el.offsetWidth;
+    el.style.transition = 'transform 220ms cubic-bezier(0.22, 0.61, 0.36, 1)';
+    el.style.transform = '';
+  }
+}
+
+/**
+ * 只更新角标序号，不重建 DOM（拖拽过程中实时用）。
+ */
+function updateImageIndexes() {
+  const tiles = Array.from(document.querySelectorAll('#image-list .image-tile:not(.image-add)'));
+  tiles.forEach((tile, i) => {
+    const badge = tile.querySelector('.tile-index');
+    if (badge) badge.textContent = String(i + 1);
+  });
+}
+
+/**
+ * 按指针坐标算出「应该落在第几格」。
+ *
+ * 关键点：只用布局尺寸（offsetWidth / grid-template-columns）推算，完全不看
+ * getBoundingClientRect —— 因为 FLIP 动画期间格子带着 translate，rect 会跟着漂移，
+ * 用 rect 做命中判定会让同一个手指位置先后落在不同格子上，进而引发来回抖。
+ */
+function slotFromPoint(clientX, clientY) {
+  const wrap = $('#image-list');
+  if (!wrap) return 0;
+  const style = getComputedStyle(wrap);
+  const cols = (style.gridTemplateColumns || '').split(' ').filter(Boolean).length || 1;
+  const gap = parseFloat(style.columnGap || style.gap || '0') || 0;
+  const probe = wrap.querySelector('.image-tile:not(.image-add)');
+  const w = (probe && probe.offsetWidth) || 94;
+  const h = (probe && probe.offsetHeight) || 94;
+  const rect = wrap.getBoundingClientRect();
+  const padLeft = parseFloat(style.paddingLeft) || 0;
+  const padTop = parseFloat(style.paddingTop) || 0;
+  const x = clientX - rect.left - padLeft;
+  const y = clientY - rect.top - padTop;
+  const col = Math.max(0, Math.min(cols - 1, Math.floor(x / (w + gap))));
+  const row = Math.max(0, Math.floor(y / (h + gap)));
+  return row * cols + col;
+}
+
+/**
+ * 把被拖元素放到第 slot 格（其余元素按顺序让位）。
+ *
+ * 这个操作是幂等的：目标位已经成立时直接返回，绝不做第二次交换。
+ * 之前用「比较 from/to 索引」判断方向，插一次之后两者的相对顺序就翻转了，
+ * 同一个 dragover 位置会被反复插回去，表现就是来回切换。
+ */
+function moveDraggedToSlot(slot) {
+  const wrap = $('#image-list');
+  const dragged = imageDragEl;
+  if (!wrap || !dragged || !wrap.contains(dragged)) return;
+
+  const others = Array.from(wrap.querySelectorAll('.image-tile:not(.image-add)'))
+    .filter((el) => el !== dragged);
+  const k = Math.max(0, Math.min(others.length, slot));
+  // 落在末尾时插到「+」格子前面，保持加号永远在最后
+  const anchor = others[k] || wrap.querySelector('.image-add') || null;
+  const nextEl = dragged.nextElementSibling;
+  if (anchor ? nextEl === anchor : !nextEl) return;
+
+  flipImageTiles(() => {
+    wrap.insertBefore(dragged, anchor);
+  });
+  updateImageIndexes();
+}
 
 /**
  * 把拖进来的文件加入图片列表（过滤格式、去重、补大小）。
@@ -464,57 +561,83 @@ async function addImageFiles(fileList) {
   toast(T('toast.imagesSelected', { n: state.images.length }));
 }
 
-function bindImageDrag(item, index) {
+function bindImageDrag(item) {
   item.draggable = true;
   item.addEventListener('dragstart', (event) => {
-    imageDragIndex = index;
+    imageDragEl = item;
     item.classList.add('dragging');
     try {
       event.dataTransfer.effectAllowed = 'move';
-      event.dataTransfer.setData('text/plain', String(index));
+      // 用图片路径作为稳定标识，避免索引在重排后失效
+      event.dataTransfer.setData('text/plain', item.dataset.path || item.title || '');
     } catch (err) {
       /* ignore */
     }
   });
   item.addEventListener('dragend', () => {
-    imageDragIndex = -1;
+    // 拖拽结束：把 DOM 顺序回写一次，保证 state 与界面一致
+    commitImageOrder();
+    imageDragEl = null;
     item.classList.remove('dragging');
-    for (const el of document.querySelectorAll('.image-item.drop-target')) {
+    for (const el of document.querySelectorAll('.image-tile.drop-target')) {
       el.classList.remove('drop-target');
     }
   });
   item.addEventListener('dragover', (event) => {
-    if (imageDragIndex < 0) return;
+    if (!imageDragEl) return;
     event.preventDefault();
     event.dataTransfer.dropEffect = 'move';
+    moveDraggedToSlot(slotFromPoint(event.clientX, event.clientY));
     item.classList.add('drop-target');
   });
   item.addEventListener('dragleave', () => {
     item.classList.remove('drop-target');
   });
   item.addEventListener('drop', (event) => {
-    if (imageDragIndex < 0) return;
+    if (!imageDragEl) return;
     event.preventDefault();
     event.stopPropagation();
     item.classList.remove('drop-target');
-    const from = imageDragIndex;
-    const to = index;
-    if (from === to) return;
-    const moved = state.images.splice(from, 1)[0];
-    if (!moved) return;
-    state.images.splice(to, 0, moved);
-    imageDragIndex = -1;
-    renderImages();
+    // 拖拽过程中 DOM 已经是最终顺序了，这里只需要把顺序写回 state，
+    // 绝不能重建列表：重建会删掉所有缩略图并强制重新解码，造成落手瞬间闪烁。
+    commitImageOrder();
     saveDraft();
   });
 }
 
-function renderImages() {
+/**
+ * 把 DOM 里的当前顺序回写进 state.images（按图片路径匹配）。
+ * 顺序没变化时不改动 state，避免无谓的草稿写入。
+ */
+function commitImageOrder() {
+  const wrap = $('#image-list');
+  if (!wrap) return;
+  const byPath = new Map();
+  for (const img of state.images) byPath.set(img.path, img);
+  const ordered = Array.from(wrap.querySelectorAll('.image-tile:not(.image-add)'))
+    .map((el) => byPath.get(el.dataset.path))
+    .filter(Boolean);
+  if (ordered.length !== state.images.length) return;
+  const changed = ordered.some((img, i) => img !== state.images[i]);
+  if (!changed) return;
+  state.images = ordered;
+  updateImageIndexes();
+}
+
+/**
+ * 渲染九宫格。
+ * @param {{animate?: boolean}} options animate=true 时用 FLIP 给「+」格子和已有图块补位移动画
+ */
+function renderImages(options = {}) {
   const wrap = $('#image-list');
   if (!wrap) return;
 
   // 登记给主进程，渲染层才能通过 app-media://image 读到这些文件
   api.syncImages(state.images.map((img) => img.path)).catch(() => null);
+
+  // 记录「+」格子旧位置，重建后做 FLIP，避免它瞬移
+  const addBtnBefore = wrap.querySelector('.image-add');
+  const addRect = addBtnBefore ? addBtnBefore.getBoundingClientRect() : null;
 
   // 清掉旧缩略图，保留末尾的「+」格子
   for (const el of Array.from(wrap.querySelectorAll('.image-tile'))) {
@@ -526,10 +649,15 @@ function renderImages() {
     const tile = document.createElement('div');
     tile.className = 'image-tile';
     tile.title = img.path;
+    // 稳定标识：拖拽重排时用它把 DOM 还原成数据顺序
+    tile.dataset.path = img.path;
 
     const thumb = document.createElement('img');
+    // 用路径做稳定键：同一张图永远同一个 URL，浏览器可以直接复用已解码的位图。
+    // 早先这里拼了 Date.now()，每次重建都强制重新请求 + 重新解码，落手时会白一下。
+    const thumbSrc = `app-media://image?p=${encodeURIComponent(img.path)}`;
     const loadSrc = () => {
-      thumb.src = `app-media://image?i=${index}&v=${Date.now()}`;
+      thumb.src = thumbSrc;
     };
     thumb.alt = img.name;
     thumb.draggable = false;
@@ -558,17 +686,31 @@ function renderImages() {
     del.addEventListener('click', (event) => {
       event.stopPropagation();
       state.images.splice(index, 1);
-      renderImages();
+      renderImages({ animate: true });
       saveDraft();
     });
 
     tile.appendChild(thumb);
     tile.appendChild(badge);
     tile.appendChild(del);
-    bindImageDrag(tile, index);
+    bindImageDrag(tile);
     if (addBtn) wrap.insertBefore(tile, addBtn);
     else wrap.appendChild(tile);
   });
+
+  // 「+」格子平滑滑到新位置
+  if (options.animate && addBtn && addRect) {
+    const next = addBtn.getBoundingClientRect();
+    const dx = addRect.left - next.left;
+    const dy = addRect.top - next.top;
+    if (dx || dy) {
+      addBtn.style.transition = 'none';
+      addBtn.style.transform = `translate(${dx}px, ${dy}px)`;
+      void addBtn.offsetWidth;
+      addBtn.style.transition = 'transform 220ms cubic-bezier(0.22, 0.61, 0.36, 1)';
+      addBtn.style.transform = '';
+    }
+  }
 
   const info = $('#image-info');
   if (info) {
@@ -707,10 +849,22 @@ function renderTabs() {
   }
 }
 
+/**
+ * 当前模式下左侧平台列表的渲染顺序。
+ * 图文模式时，不支持图文的平台统一排到最后（组内保持配置顺序）。
+ */
+function orderedPlatforms() {
+  const list = state.platforms.slice();
+  if (state.mode !== 'image') return list;
+  const supported = list.filter((p) => p.supportsImage);
+  const unsupported = list.filter((p) => !p.supportsImage);
+  return supported.concat(unsupported);
+}
+
 function renderPlatforms() {
   const wrap = $('#platform-list');
   wrap.innerHTML = '';
-  for (const platform of state.platforms) {
+  for (const platform of orderedPlatforms()) {
     const card = document.createElement('div');
     card.className = 'platform-card';
     card.dataset.id = platform.id;
@@ -787,32 +941,6 @@ function renderPlatforms() {
       makeAction(T('platform.open'), T('platform.openTitle'), async () => {
         await ensureChromeNotice(platform);
         await api.showTab(platform.id);
-      })
-    );
-    actions.appendChild(
-      makeAction(T('platform.check'), T('platform.checkTitle'), async () => {
-        await ensureChromeNotice(platform);
-        toast(T('toast.loginChecking', { name: platformName(platform) }));
-        const res = await api.checkLogin(platform.id);
-        if (res.loggedIn === true) toast(T('toast.loginOk', { name: platformName(platform) }), 'success');
-        else if (res.loggedIn === false) toast(T('toast.loginNeed', { name: platformName(platform) }), 'error');
-        else toast(T('toast.loginUnknown', { name: platformName(platform), msg: res.message || T('toast.loginUnknownMsg') }));
-        syncDots();
-      })
-    );
-    actions.appendChild(
-      makeAction(T('platform.scan'), T('platform.scanTitle'), async () => {
-        await ensureChromeNotice(platform);
-        const res = await api.scanPage(platform.id);
-        state.lastDiagnostic = res.file;
-        toast(T('toast.scanDone', { fields: res.fields, buttons: res.buttons }));
-        addLog('', T('log.diagPath', { file: res.file }));
-      })
-    );
-    actions.appendChild(
-      makeAction(T('platform.refresh'), T('platform.refreshTitle'), async () => {
-        await api.reloadTab(platform.id);
-        toast(T('toast.refreshDone', { name: platformName(platform) }));
       })
     );
     actions.appendChild(
@@ -1187,6 +1315,8 @@ function bindEvents() {
       const btn = event.target.closest('.seg');
       if (!btn || !btn.dataset.mode) return;
       state.mode = btn.dataset.mode;
+      // 顺序依赖模式：图文模式要把不支持图文的平台挪到最后
+      renderPlatforms();
       syncModeUI();
       saveDraft();
     });
@@ -1413,6 +1543,30 @@ function bindEvents() {
       toast(err.message, 'error');
     }
   });
+
+  // 开发者选项：一次性扫描全部平台
+  const scanAllBtn = $('#btn-scan-all');
+  if (scanAllBtn) {
+    scanAllBtn.addEventListener('click', async () => {
+      const resultEl = $('#scan-all-result');
+      scanAllBtn.disabled = true;
+      scanAllBtn.textContent = T('settings.devScanning');
+      if (resultEl) resultEl.textContent = T('settings.devScanning');
+      try {
+        const res = await api.scanAllPages();
+        const msg = T('settings.devScanDone', { ok: res.ok, total: res.total, failed: res.failed });
+        if (resultEl) resultEl.textContent = `${msg}\n${res.file}`;
+        toast(msg, res.failed ? 'error' : 'success');
+        addLog('', T('log.diagPath', { file: res.file }));
+      } catch (err) {
+        if (resultEl) resultEl.textContent = err.message;
+        toast(err.message, 'error');
+      } finally {
+        scanAllBtn.disabled = false;
+        scanAllBtn.textContent = T('settings.devScan');
+      }
+    });
+  }
 
   $('#opt-truncate').addEventListener('change', async () => {
     try {

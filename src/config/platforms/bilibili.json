@@ -1,7 +1,7 @@
 {
     "id":  "bilibili",
     "name":  "B站",
-    "order":  3,
+    "order":  1,
     "entry":  "https://member.bilibili.com/platform/upload/video/frame",
     "note":  "需登录 B 站创作中心，发布前需选分区",
     "limits":  {

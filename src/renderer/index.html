@@ -130,7 +130,6 @@
                 <div id="tag-chips" class="chips"></div>
                 <input id="input-tags" class="tag-input" type="text" data-i18n-placeholder="form.tagsPlaceholder" placeholder="例如：旅行" />
               </div>
-              <div class="field-hint" data-i18n="form.tagsHint">小红书 / 抖音会写成 #话题；B站 / YouTube 填进标签框。</div>
             </div>
 
             <!-- 英文文案区已下线：YouTube / TikTok 与其余平台一样使用上面的标题 / 正文 / 话题 -->
@@ -302,6 +301,15 @@
             <code id="settings-dir">-</code>
             <button id="btn-open-dir" class="btn btn-ghost btn-sm" data-i18n="settings.open">打开</button>
           </div>
+        </div>
+
+        <div class="settings-group">
+          <div class="settings-label" data-i18n="settings.devTitle">开发者选项</div>
+          <div class="muted-12" style="margin-bottom: 8px" data-i18n="settings.devScanHint">
+            扫描所有平台的创作中心页面结构，导出 JSON 报告，用于平台改版后修正选择器。普通使用不需要。
+          </div>
+          <button id="btn-scan-all" class="btn btn-ghost btn-sm" data-i18n="settings.devScan">扫描全部平台</button>
+          <div class="muted-12" id="scan-all-result" style="margin-top: 8px"></div>
         </div>
 
         <div class="muted-12" id="settings-version"></div>

@@ -276,77 +276,229 @@ function getUrl(ctx) {
 }
 
 /**
- * 按精确文本点击（tab / 按钮）。比 text= 稳：要求文本完全相等、且在视口内。
- * 返回是否点到了。
+ * 按精确文本点击（tab / 按钮）。
+ * 优先点"真正可交互"的元素（button/role=tab/…），并支持跳过已点过的位置。
+ * 返回命中信息（含是否成功点到），点不到了返回 null。
  */
-async function clickExactText(ctx, text, label) {
-  const hit = await evalScript(ctx, selectors.pickByTextScript(text)).catch(() => null);
-  if (!hit || !hit.ok) return false;
+async function clickExactText(ctx, text, label, skipRects) {
+  const hit = await evalScript(ctx, selectors.pickByTextScript(text, skipRects || [])).catch(() => null);
+  if (!hit || !hit.ok) return null;
   await ctx.cdp.clickAt(hit.x, hit.y);
-  ctx.log(`  已点击「${label || text}」（${hit.tag}）`);
+  ctx.log(
+    `  已点击「${label || text}」（${hit.tag}${hit.role ? ` role=${hit.role}` : ''}${hit.interactive ? '' : '，非交互元素'} @${Math.round(hit.x)},${Math.round(hit.y)}）`
+  );
   await sleep(800);
-  return true;
+  return hit;
+}
+
+/**
+ * 页面是否已经"切到图文"。
+ * 这些平台切 tab 不改 URL，只能看 DOM：出现接受图片的 file input，或目标 tab 变选中。
+ */
+async function isImageEntrySwitched(ctx, text) {
+  try {
+    const st = await evalScript(ctx, selectors.imageEntryStateScript(text));
+    return !!(st && st.switched);
+  } catch (err) {
+    return false;
+  }
+}
+
+/**
+ * 等待页面稳定（冷加载时 DOM 已经可见，但框架的点击监听还没挂上）。
+ * 用 readyState + 连续两次 DOM 规模不变作为判据，而不是死等固定时间。
+ */
+async function waitPageSettled(ctx, timeoutMs) {
+  const end = Date.now() + (timeoutMs || 4000);
+  let lastSize = -1;
+  let stable = 0;
+  while (Date.now() < end) {
+    if (ctx.isCancelled()) return;
+    let snap = null;
+    try {
+      snap = await evalScript(
+        ctx,
+        '(function(){return {ready: document.readyState, size: document.querySelectorAll("*").length};})()'
+      );
+    } catch (err) {
+      await sleep(300);
+      continue;
+    }
+    if (snap && snap.ready === 'complete' && snap.size === lastSize) {
+      stable += 1;
+      if (stable >= 2) return;
+    } else {
+      stable = 0;
+    }
+    lastSize = snap ? snap.size : -1;
+    await sleep(300);
+  }
 }
 
 /**
  * 图文模式：点开图文入口 → 注入图片 → 等编辑表单出现。
  * 与视频模式的差别只在上传这一段，后面的标题/正文/话题完全复用。
  */
+/**
+ * 从平台配置里取出「图文入口」的首选文案（用于判断 tab 是否选中）。
+ */
+function primaryOpenLabel(cfg) {
+  const btn = ((cfg && cfg.openButtons) || []).find((b) => String(b).startsWith('text='));
+  return btn ? String(btn).slice(5) : '';
+}
+
+/**
+ * 判断当前页面是不是"已经进入图文编辑页、且图片已经就位"。
+ *
+ * 只看 URL 不够可靠：抖音的 content/post/image 在图片还没传完时也会出现。
+ * 因此要求同时满足：
+ *  1) URL 表示图文编辑页
+ *  2) 页面上出现了正文/描述输入区（说明表单渲染好了）
+ *  3) 页面已有图片（"已添加 N 张图片" / 预览图 / 非空的 file input）
+ */
+async function isAlreadyImageEditor(ctx) {
+  const url = getUrl(ctx);
+  if (!/post\/image|media_type=image|finderNewLifeCreate/i.test(url)) return false;
+  try {
+    const st = await evalScript(
+      ctx,
+      `(function(){
+        var text = (document.body ? document.body.innerText : '') || '';
+        var hasEditor = !!document.querySelector(
+          'input[placeholder*="标题"], input[placeholder*="作品描述"], div[contenteditable="true"], .input-editor'
+        );
+        var addedMatch = /已添加\\s*\\d+\\s*张/.test(text) || /继续添加/.test(text);
+        var hasPreview = !!document.querySelector('img[src^="blob:"], img[src^="data:"]');
+        var fileReady = false;
+        var inputs = document.querySelectorAll('input[type="file"]');
+        for (var i = 0; i < inputs.length; i++) {
+          if (inputs[i].files && inputs[i].files.length > 0) fileReady = true;
+        }
+        return { hasEditor: hasEditor, added: addedMatch, preview: hasPreview, fileReady: fileReady };
+      })()`
+    );
+    if (!st || !st.hasEditor) return false;
+    return !!(st.added || st.preview || st.fileReady);
+  } catch (err) {
+    return false;
+  }
+}
+
 async function uploadImages(ctx) {
   const cfg = ctx.platform.image || {};
   const images = (ctx.task && ctx.task.images) || [];
   if (!images.length) throw new StepError('image', '没有选择图片');
 
   const beforeUrl = getUrl(ctx);
+
+  // 有些平台（如抖音）会把上传页直接重定向到图文编辑页（URL 带 media_type=image），
+  // 此时页面上根本没有「发布图文」入口，图片也早已装好。这种情况下再去找入口、
+  // 找上传框，就只会把成功误判成失败。先判断"是不是已经在图文编辑页"。
+  if (await isAlreadyImageEditor(ctx)) {
+    ctx.log('  已在图文编辑页，跳过入口点击和图片注入');
+    return;
+  }
+
   if (cfg.openButtons && cfg.openButtons.length) {
-    // 列表页（如视频号图文管理）是异步渲染的，按钮可能晚几百毫秒才出现，
-    // 所以这里轮询等待，而不是点一次失败就跳下一个候选
+    // 冷加载时 DOM 已经渲染出"上传图文"几个字，但框架还没把点击监听挂上，
+    // 此时点击落在静态文本上毫无反应。先等页面稳定再动手。
+    await waitPageSettled(ctx, 4000);
+
+    const primaryLabel = cfg.openButtons
+      .filter((b) => b.startsWith('text='))
+      .map((b) => b.slice(5))[0] || '';
+
+    // 允许的尝试次数而不是"点一次就算成功"：点完必须验证真的切过去了
     const deadline = Date.now() + 25000;
     let clicked = false;
-    while (Date.now() < deadline && !clicked) {
+    let switched = false;
+    const triedRects = [];
+    let round = 0;
+
+    while (Date.now() < deadline && !switched) {
       if (ctx.isCancelled()) throw new StepError('cancel', '任务已取消');
+      round += 1;
+
+      if (round > 1) {
+        // 重试前再确认一次是否其实已经切好了（可能只是响应慢）
+        if (await isImageEntrySwitched(ctx, primaryLabel)) {
+          switched = true;
+          ctx.log(`  重试前检测到已切换图文（第 ${round - 1} 次点击生效）`);
+          break;
+        }
+      }
+
+      let hit = null;
       for (const btn of cfg.openButtons) {
         const label = btn.startsWith('text=') ? btn.slice(5) : '';
         // 优先精确文本点击（会先滚动到视口内再点），避免命中屏幕外的同名文案；
         // 精确匹配不到时再退回候选选择器（支持"容器里包含该文案"的场景）
-        if (label && (await clickExactText(ctx, label, '图文入口'))) {
-          clicked = true;
-          break;
+        if (label) {
+          hit = await clickExactText(ctx, label, '图文入口', triedRects);
+          if (hit) {
+            clicked = true;
+            break;
+          }
         }
-        const hit = await findTarget(ctx, [btn]).catch(() => ({ found: false }));
-        if (hit && hit.found) {
+        const cand = await findTarget(ctx, [btn]).catch(() => ({ found: false }));
+        if (cand && cand.found) {
           await clickTarget(ctx, [btn], '图文入口', 8000);
           clicked = true;
+          hit = { x: NaN, y: NaN };
           break;
         }
       }
-      if (!clicked) await sleep(1000);
-    }
-    if (!clicked) ctx.log('  没有找到图文入口按钮，直接尝试查找上传框');
-    await sleep(1500);
 
-    // 关键：列表页本身可能就带一个隐藏的 file input，必须等真正切到编辑页
-    // 再去找上传框，否则图片会被塞进列表页那个无关的框里（表现为"注入成功但无反应"）
-    const navDeadline = Date.now() + 20000;
-    let moved = false;
-    while (Date.now() < navDeadline) {
-      if (ctx.isCancelled()) throw new StepError('cancel', '任务已取消');
-      const url = getUrl(ctx);
-      if (url && beforeUrl && url !== beforeUrl) {
-        moved = true;
-        ctx.log(`  已进入编辑页：${url}`);
-        break;
+      if (!clicked) {
+        await sleep(1000);
+        continue;
       }
-      const hit = await findTarget(ctx, ctx.platform.title.selectors).catch(() => ({ found: false }));
-      if (hit && hit.found) {
-        moved = true;
-        ctx.log('  编辑表单已出现');
-        break;
+
+      if (hit && Number.isFinite(hit.x)) triedRects.push({ x: hit.x, y: hit.y });
+
+      // 点击后最多等 5 秒确认是否真的切过去
+      const confirmEnd = Date.now() + 5000;
+      while (Date.now() < confirmEnd) {
+        if (ctx.isCancelled()) throw new StepError('cancel', '任务已取消');
+        if (await isImageEntrySwitched(ctx, primaryLabel)) {
+          switched = true;
+          break;
+        }
+        await sleep(400);
       }
-      await sleep(700);
+      if (!switched) {
+        ctx.log(`  第 ${round} 次点击后仍未切到图文，换一个候选元素重试`);
+      }
     }
-    if (!moved) ctx.log('  没有检测到页面切换，继续在当前页面查找上传框');
-    await sleep(1200);
+
+    if (!clicked) ctx.log('  没有找到图文入口按钮，直接尝试查找上传框');
+    else if (!switched) ctx.log('  多次点击图文入口均未生效，继续尝试查找上传框');
+
+    // 列表页（如视频号图文管理）点击后会跳到新的编辑页，等 URL 变化
+    if (switched || clicked) {
+      const navDeadline = Date.now() + 20000;
+      let moved = false;
+      while (Date.now() < navDeadline) {
+        if (ctx.isCancelled()) throw new StepError('cancel', '任务已取消');
+        const url = getUrl(ctx);
+        if (url && beforeUrl && url !== beforeUrl) {
+          moved = true;
+          ctx.log(`  已进入编辑页：${url}`);
+          break;
+        }
+        const hit = await findTarget(ctx, ctx.platform.title.selectors).catch(() => ({ found: false }));
+        if (hit && hit.found) {
+          moved = true;
+          ctx.log('  编辑表单已出现');
+          break;
+        }
+        // 已经切到图文 tab 的平台（抖音/小红书/快手）不会跳转，这里不需要死等
+        if (switched) break;
+        await sleep(700);
+      }
+      if (!moved && !switched) ctx.log('  没有检测到页面切换，继续在当前页面查找上传框');
+    }
+    await sleep(800);
   }
 
   const deadline = Date.now() + 20000;
@@ -366,6 +518,14 @@ async function uploadImages(ctx) {
     const texts = await evalScript(ctx, selectors.clickableTextsScript(24)).catch(() => []);
     if (Array.isArray(texts) && texts.length) {
       ctx.log(`  页面上可点的文本：${texts.join(' / ')}`);
+    }
+    // 明确指出"是入口没点开"还是"打开了但页面没有上传框"，两者修法完全不同
+    const st = await evalScript(ctx, selectors.imageEntryStateScript(primaryOpenLabel(cfg))).catch(() => null);
+    if (st && !st.imageInput) {
+      throw new StepError(
+        'image',
+        `没能切换到图文上传（已点击入口但页面没有出现接受图片的上传框，当前只有${st.anyInput ? '视频' : '0 个'}上传框），请点「重试」`
+      );
     }
     throw new StepError('image', '找不到图片上传入口');
   }
@@ -388,25 +548,77 @@ async function uploadImages(ctx) {
     return false;
   };
 
+  /**
+   * 图片是否真的被页面接收了。
+   * CDP 的 setFileInputFiles 只往隐藏 input 里塞文件，很多站点（如视频号）
+   * 的框架要靠 change 事件才更新状态，塞完不确认就会一直等表单出现直到超时。
+   */
+  const imagesLanded = async () => {
+    try {
+      const st = await evalScript(
+        ctx,
+        `(function(){
+          var inputs = document.querySelectorAll('input[type="file"]');
+          for (var i = 0; i < inputs.length; i++) {
+            if (inputs[i].files && inputs[i].files.length > 0) return { ok: true, via: 'files' };
+          }
+          var text = (document.body ? document.body.innerText : '') || '';
+          if (/已添加\\s*\\d+\\s*张/.test(text)) return { ok: true, via: 'text' };
+          if (document.querySelector('img[src^="blob:"], img[src^="data:"]')) return { ok: true, via: 'preview' };
+          return { ok: false };
+        })()`
+      );
+      return !!(st && st.ok);
+    } catch (err) {
+      return false;
+    }
+  };
+
   if (await editorAppeared(8000)) return;
 
-  // 有些平台（如快手）图片框是 display:none，且只认「点按钮 → 原生选择框」这条路径
-  if (cfg.uploadButton) {
-    ctx.log(`  直连注入无效，改为点击「${cfg.uploadButton}」走原生选择框`);
+  // 直接注入没反应，先补发 change 事件（成本最低）
+  if (!(await imagesLanded())) {
+    ctx.log('  图片未进入页面，补发 change 事件');
+    await evalScript(ctx, selectors.triggerFileChangeScript()).catch(() => null);
+    await sleep(600);
+    if (await editorAppeared(3000)) return;
+  }
+
+  // 有些平台（如快手、视频号）图片框是 display:none，且只认「点按钮 → 原生选择框」这条路径
+  const btnCandidates = [];
+  if (cfg.uploadButton) btnCandidates.push(cfg.uploadButton);
+  if (Array.isArray(cfg.uploadButtonFallbacks)) {
+    for (const b of cfg.uploadButtonFallbacks) if (b && !btnCandidates.includes(b)) btnCandidates.push(b);
+  }
+  if (btnCandidates.length) {
     await ctx.cdp.enableFileChooserIntercept();
-    const waiter = ctx.cdp.waitFileChooser(10000);
-    const clicked = await clickExactText(ctx, cfg.uploadButton, '图片上传');
-    const backendNodeId = clicked ? await waiter : 0;
-    if (backendNodeId) {
-      await ctx.cdp.setFileInputFilesByBackend(backendNodeId, images);
-      ctx.log(`  已通过文件选择框注入 ${images.length} 张图片`);
-      if (await editorAppeared(20000)) return;
-    } else {
+    for (const btnText of btnCandidates) {
+      if (ctx.isCancelled()) throw new StepError('cancel', '任务已取消');
+      // 先确认页面上真有这个按钮，避免 clickExactText 找不到时白等 10 秒文件选择框
+      const probe = await evalScript(ctx, selectors.pickByTextScript(btnText, [])).catch(() => null);
+      if (!probe || !probe.ok) {
+        ctx.log(`  页面上没有「${btnText}」，尝试下一个候选`);
+        continue;
+      }
+      ctx.log(`  直连注入无效，改为点击「${btnText}」走原生选择框`);
+      const waiter = ctx.cdp.waitFileChooser(10000);
+      const clickedHit = await clickExactText(ctx, btnText, '图片上传');
+      if (!clickedHit) {
+        await waiter;
+        continue;
+      }
+      const backendNodeId = await waiter;
+      if (backendNodeId) {
+        await ctx.cdp.setFileInputFilesByBackend(backendNodeId, images);
+        ctx.log(`  已通过文件选择框注入 ${images.length} 张图片`);
+        if (await editorAppeared(20000)) return;
+        break;
+      }
       ctx.log('  没有等到文件选择框');
     }
   }
 
-  ctx.log('  仍未响应，补发 change 事件重试');
+  ctx.log('  仍未响应，再补发 change 事件重试');
   await evalScript(ctx, selectors.triggerFileChangeScript()).catch(() => null);
   if (await editorAppeared(10000)) return;
 

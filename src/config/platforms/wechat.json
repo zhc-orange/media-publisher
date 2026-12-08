@@ -2,7 +2,7 @@
   "id": "wechat",
   "name": "微信视频号",
   "nameEn": "WeChat Channels",
-  "order": 7,
+  "order": 4,
   "entry": "https://channels.weixin.qq.com/platform/post/create",
   "engine": "electron",
   "note": "需微信扫码登录；首次使用请点「打开」扫码",
@@ -26,6 +26,8 @@
     "entry": "https://channels.weixin.qq.com/platform/post/finderNewLifePostList",
     "openButtons": ["text=发表图文", "text=发表图文笔记", "text=新建图文", "text=发表动态"],
     "input": ["input[type=\"file\"][accept*=\"image\"]", "input[type=\"file\"]"],
+    "uploadButton": "添加图片",
+    "uploadButtonFallbacks": ["上传图片", "添加照片", "点击添加"],
     "maxImages": 9,
     "maxFileMB": 30
   },
