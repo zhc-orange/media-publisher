@@ -61,11 +61,11 @@
 - GitHub：<https://github.com/zhc-orange/media-publisher/releases>
 - Gitee：<https://gitee.com/SKZHC/media-publisher/releases>
 
-文件名：`media-publisher-1.0.0-setup.exe`
+文件名：`media-publisher-<版本>-setup.exe`（当前版本 1.0.1）
 
 **安装步骤（Windows）：**
 
-1. 双击下载好的 `media-publisher-1.0.0-setup.exe`。
+1. 双击下载好的安装包。
 2. 如果 Windows 弹出「已保护你的电脑 / 未知发布者」：点「更多信息」→「仍要运行」。
 3. 选择安装目录（默认即可），点「下一步」→「安装」。
 4. 安装完成后勾选「运行」，或双击桌面上的「自媒体发布助手」快捷方式。

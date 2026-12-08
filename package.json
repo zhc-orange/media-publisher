@@ -1,6 +1,6 @@
 {
   "name": "media-publisher",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "description": "Windows desktop assistant for filling video publishing forms across multiple Chinese and international platforms. 多平台自媒体发布助手：一次录入，自动在创作中心上传视频并填写标题/简介/话题，停在发布前由人手动发布。",
   "main": "src/main/main.js",
   "productName": "自媒体发布助手",

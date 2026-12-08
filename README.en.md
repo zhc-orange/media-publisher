@@ -52,7 +52,7 @@ Per-platform limits (title / description / tag count):
 
 ## Quick start
 
-Download `media-publisher-1.0.0-setup.exe` from Releases:
+Download `media-publisher-<version>-setup.exe` (currently 1.0.1) from Releases:
 
 - GitHub: <https://github.com/zhc-orange/media-publisher/releases>
 - Gitee: <https://gitee.com/SKZHC/media-publisher/releases>
