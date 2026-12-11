@@ -210,19 +210,130 @@ function renderVideoInfo() {
     info.classList.remove('muted');
     clearBtn.classList.remove('hidden');
     wrap.classList.remove('hidden');
-    const src = `app-media://video?v=${Date.now()}`;
-    if (video.getAttribute('src') !== src) video.setAttribute('src', src);
+    attachVideoPreview(video);
   } else {
     info.textContent = T('form.noVideo');
     info.classList.add('muted');
     clearBtn.classList.add('hidden');
     wrap.classList.add('hidden');
-    video.removeAttribute('src');
-    try {
-      video.load();
-    } catch (err) {
-      /* ignore */
+    resetVideoPreview(video);
+  }
+}
+
+/**
+ * 绑定本地视频预览。
+ * 部分 MP4 把 moov 放在文件尾部（录屏工具常见），preload="metadata" 需先拿到尾部元数据，
+ * 大文件上可能长时间停留在「读取中」。这里做三件事：
+ *  1. 显示「正在读取视频信息…」，让用户知道在加载而不是卡死；
+ *  2. 超过 6 秒仍未就绪，给出「直接加载完整视频」按钮（改为 preload="auto" + load()）；
+ *  3. 触发 error 时提示可重试，并保留原始错误码便于排查。
+ */
+let videoPreviewTimer = null;
+
+function clearVideoTimer() {
+  if (videoPreviewTimer) {
+    clearTimeout(videoPreviewTimer);
+    videoPreviewTimer = null;
+  }
+}
+
+function setVideoHint(text, showReload) {
+  const hint = $('#video-preview-hint');
+  const reload = $('#btn-video-loadmore');
+  if (!hint) return;
+  const span = hint.querySelector('span');
+  if (span && text) span.textContent = text;
+  hint.classList.remove('hidden');
+  if (reload) reload.classList.toggle('hidden', !showReload);
+}
+
+function hideVideoHint() {
+  const hint = $('#video-preview-hint');
+  if (hint) hint.classList.add('hidden');
+}
+
+function resetVideoPreview(video) {
+  clearVideoTimer();
+  hideVideoHint();
+  if (!video) return;
+  video.removeAttribute('src');
+  try {
+    video.load();
+  } catch (err) {
+    /* ignore */
+  }
+}
+
+function attachVideoPreview(video) {
+  if (!video) return;
+  clearVideoTimer();
+  const src = `app-media://video?v=${Date.now()}`;
+
+  // 已经能播放同一来源时不必重复设置，避免播放进度被重置
+  const cur = video.getAttribute('src') || '';
+  if (cur && cur.split('?')[0] === src.split('?')[0] && video.readyState >= 1) {
+    hideVideoHint();
+    return;
+  }
+
+  if (video.getAttribute('src') !== src) video.setAttribute('src', src);
+  video.setAttribute('preload', 'metadata');
+
+  const loaded = () => video.readyState >= 1;
+  if (loaded()) {
+    hideVideoHint();
+    return;
+  }
+
+  setVideoHint(T('form.videoLoading'), false);
+
+  videoPreviewTimer = setTimeout(() => {
+    videoPreviewTimer = null;
+    if (loaded()) {
+      hideVideoHint();
+      return;
     }
+    // 大文件 / moov 在尾部：给出手动降级入口
+    setVideoHint(T('form.videoLoading'), true);
+  }, 6000);
+}
+
+function bindVideoPreviewEvents() {
+  const video = $('#video-preview');
+  const reload = $('#btn-video-loadmore');
+  if (video) {
+    const done = () => {
+      clearVideoTimer();
+      hideVideoHint();
+    };
+    video.addEventListener('loadedmetadata', done);
+    video.addEventListener('canplay', done);
+    video.addEventListener('error', () => {
+      clearVideoTimer();
+      if (!video.getAttribute('src')) return;
+      setVideoHint(T('form.videoLoadFail'), true);
+    });
+  }
+  if (reload) {
+    reload.addEventListener('click', () => {
+      if (!video) return;
+      const src = `app-media://video?v=${Date.now()}`;
+      video.setAttribute('preload', 'auto');
+      video.setAttribute('src', src);
+      try {
+        video.load();
+      } catch (err) {
+        /* ignore */
+      }
+      setVideoHint(T('form.videoLoading'), false);
+      clearVideoTimer();
+      videoPreviewTimer = setTimeout(() => {
+        videoPreviewTimer = null;
+        if (video.readyState < 1 && video.getAttribute('src')) {
+          setVideoHint(T('form.videoLoadFail'), true);
+        }
+      }, 10000);
+    });
   }
 }
 
@@ -1663,6 +1774,7 @@ async function init() {
   }
   document.documentElement.style.setProperty('--tabbar-h', `${api.tabBarHeight || 52}px`);
   bindEvents();
+  bindVideoPreviewEvents();
   try {
     state.info = await api.appInfo();
     state.platforms = state.info.platforms || [];

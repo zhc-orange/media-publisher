@@ -738,6 +738,20 @@ button {
   background: #000;
 }
 
+.media-preview-hint {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  margin-top: 8px;
+  font-size: 12px;
+  color: var(--text-2);
+}
+
+.media-preview-hint.hidden {
+  display: none;
+}
+
 .cover-preview {
   display: block;
   margin-top: 10px;
