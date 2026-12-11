@@ -4,6 +4,10 @@
 
 [English README](README.en.md) · [MIT License](LICENSE)
 
+> 📺 **项目介绍视频（B 站）**：<https://www.bilibili.com/video/BV1ouCszsER9/>
+>
+> 先看几分钟演示，再决定要不要下载。
+
 > 本项目只做「填写」，不会替你点击发布，也不会绕过平台的风控或验证码。
 
 ## 功能

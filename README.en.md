@@ -4,6 +4,10 @@ A Windows desktop assistant for **semi-automatic** multi-platform publishing: en
 
 [中文说明](README.md) · [MIT License](LICENSE)
 
+> 📺 **Intro video (Bilibili, Chinese)**: <https://www.bilibili.com/video/BV1ouCszsER9/>
+>
+> A few minutes of demo before you download.
+
 > This tool only *fills in* the forms. It never clicks Publish for you and never bypasses platform risk controls or CAPTCHAs.
 
 ## Features
